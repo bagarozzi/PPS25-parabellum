@@ -23,6 +23,8 @@ lazy val pekkoPersistenceJdbcVersion = "1.3.0"
 // Settings shared by all the modules
 lazy val commonSettings: Seq[Def.Setting[?]] = Seq(
     idePackagePrefix := Some("it.unibo.parabellum"),
+    Global / excludeLintKeys += idePackagePrefix,
+    Test / fork := true,
     libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.20" % "test",
     scalacOptions += "-Wconf:msg=Implicit parameters should be provided with a `using` clause:s"
 )
@@ -67,6 +69,9 @@ lazy val server = project.in(file("server"))
     .settings(commonSettings)
     .settings(
         name := "parabellum-server",
+
+        assembly / assemblyJarName := "ParabellumServer.jar",
+        assembly / mainClass := Some("it.unibo.parabellum.server.ServerMain"),
 
         // Pekko runs better in its own JVM, and sbt can pass the program arguments (the ports of the nodes)
         run / fork := true,

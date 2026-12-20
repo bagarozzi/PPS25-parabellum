@@ -5,9 +5,10 @@ import controller.{GameState, MatchEngine, Team, TeamManager}
 import model.collision.ImpactEffect.normalImpactEffect
 import model.entity.{Player, Soldier}
 import model.function.Direction
-import protocol.{AccountCredentials, ChatBroadcast, DirectMessage, DirectMessageEvent, FriendsChanged, FriendsSnapshot, LoginReply, MatchInviteEvent, MatchInvitePayload, MatchUpdate, Protocol, SendChat, SendMessagePayload, ShotRejected, SubmitShot, UserEvent}
+import protocol.{AccountCredentials, ChatBroadcast, ClusterStatusSnapshot, DirectMessage, DirectMessageEvent, FriendsChanged, FriendsSnapshot, LoginReply, MatchInviteEvent, MatchInvitePayload, MatchStatusSnapshot, MatchUpdate, Protocol, SendChat, SendMessagePayload, ShotRejected, SubmitShot, UserEvent}
 import snapshot.GameSnapshot
 import util.Position
+import com.typesafe.config.{Config, ConfigFactory}
 import upickle.default.{read, write}
 import org.apache.pekko.actor.typed.{ActorRef, Scheduler}
 import org.apache.pekko.actor.typed.scaladsl.AskPattern.*
@@ -17,6 +18,7 @@ import org.apache.pekko.http.scaladsl.model.headers.{Authorization, OAuth2Bearer
 import org.apache.pekko.http.scaladsl.model.ws.{Message, TextMessage}
 import org.apache.pekko.http.scaladsl.server.ValidationRejection
 import org.apache.pekko.http.scaladsl.testkit.{ScalatestRouteTest, WSProbe}
+import org.apache.pekko.persistence.testkit.scaladsl.EventSourcedBehaviorTestKit
 import org.apache.pekko.util.Timeout
 import org.scalatest.concurrent.Eventually
 import org.scalatest.flatspec.AnyFlatSpec
@@ -27,8 +29,12 @@ import scala.concurrent.duration.*
 
 class GatewaySpec extends AnyFlatSpec with ScalatestRouteTest with Eventually:
 
-  // a plain local actor system: the gateway can be tried without a cluster and without a database
-  override def testConfigSource: String = "pekko.actor.provider = local"
+  // a plain local actor system with in-memory journal/snapshot plugins: no cluster and no database file needed
+  override def testConfig: Config =
+    ConfigFactory
+      .parseString("pekko.actor.provider = local")
+      .withFallback(EventSourcedBehaviorTestKit.config)
+      .withFallback(ConfigFactory.load())
 
   private val Password = "a good password"
 
@@ -545,4 +551,55 @@ class GatewaySpec extends AnyFlatSpec with ScalatestRouteTest with Eventually:
 
       lucaEvents.sendCompletion()
     }
+  }
+
+  it should "expose cluster membership status and return 503 on /health when a node is not Up" in {
+    Get("/cluster/status") ~> routes ~> check {
+      assert(status == StatusCodes.OK)
+      val snap = read[ClusterStatusSnapshot](responseAs[String])
+      assert(snap.selfStatus == "Up" && snap.upMembers == Seq("local"))
+    }
+
+    val downedInspector = new ClusterInspector:
+      override def isHealthy: Boolean = false
+      override def status(): ClusterStatusSnapshot =
+        ClusterStatusSnapshot("pekko://ParabellumCluster@node3:2553", "Down", None, Seq.empty, Seq("pekko://ParabellumCluster@node1:2551"))
+
+    val downedRoutes = Gateway.routes(matches, accounts, tokens, downedInspector)(using system)
+    Get("/health") ~> downedRoutes ~> check {
+      assert(status == StatusCodes.ServiceUnavailable)
+    }
+  }
+
+  it should "report the hosting node and board state of a sharded match on GET /matches/{id}" in {
+    Get("/matches/inspect-1") ~> routes ~> check {
+      assert(status == StatusCodes.Unauthorized)
+    }
+
+    Get("/matches/inspect-1") ~> withToken(annaToken) ~> routes ~> check {
+      assert(status == StatusCodes.OK)
+      val before = read[MatchStatusSnapshot](responseAs[String])
+      assert(before.matchId == "inspect-1" && before.hostNode == "test-node" && !before.started && before.snapshot.isEmpty)
+    }
+
+    startMatch("inspect-1")
+
+    Get("/matches/inspect-1") ~> withToken(annaToken) ~> routes ~> check {
+      assert(status == StatusCodes.OK)
+      val after = read[MatchStatusSnapshot](responseAs[String])
+      assert(after.started && after.hostNode == "test-node" && after.snapshot.exists(_.turn.owner == "anna"))
+    }
+  }
+
+  "ServerMain.withSeedNodesFromEnv" should "override seed-nodes when CLUSTER_SEEDS is set" in {
+    val base = com.typesafe.config.ConfigFactory.load()
+    val updated = ServerMain.withSeedNodesFromEnv(
+      base,
+      Some("pekko://ParabellumCluster@node1:2551, pekko://ParabellumCluster@node2:2552")
+    )
+    import scala.jdk.CollectionConverters.*
+    assert(
+      updated.getStringList("pekko.cluster.seed-nodes").asScala.toSeq ==
+        Seq("pekko://ParabellumCluster@node1:2551", "pekko://ParabellumCluster@node2:2552")
+    )
   }

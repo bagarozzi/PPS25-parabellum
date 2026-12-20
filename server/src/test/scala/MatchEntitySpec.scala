@@ -3,22 +3,32 @@ package server
 
 import controller.{GameState, MatchEngine, Team, TeamManager}
 import model.collision.ImpactEffect.normalImpactEffect
-import model.entity.{Player, Soldier}
+import model.entity.{Obstacle, Piercing, Player, Ricochet, Soldier}
 import model.function.Direction
+import model.shape.Circle
 import protocol.{MatchUpdate, Protocol}
 import snapshot.GameSnapshot
 import util.Position
+import util.MapBorder.given
 import com.typesafe.config.ConfigFactory
 import org.apache.pekko.actor.testkit.typed.scaladsl.ActorTestKit
+import org.apache.pekko.persistence.testkit.scaladsl.EventSourcedBehaviorTestKit
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.flatspec.AnyFlatSpec
+import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration.*
 
 class MatchEntitySpec extends AnyFlatSpec with BeforeAndAfterAll:
 
-  // a plain local actor system: the behavior of an entity can be tested without a cluster
+  // In-memory journal + snapshot store + real Jackson CBOR serialization checks for commands, events, and state
   private val testKit =
-    ActorTestKit(ConfigFactory.parseString("pekko.actor.provider = local").withFallback(ConfigFactory.load()))
+    ActorTestKit(
+      EventSourcedBehaviorTestKit.config.withFallback(
+        ConfigFactory.parseString("pekko.actor.provider = local").withFallback(ConfigFactory.load())
+      )
+    )
+
+  private val nextMatchId = new AtomicInteger(0)
 
   override def afterAll(): Unit = testKit.shutdownTestKit()
 
@@ -40,11 +50,15 @@ class MatchEntitySpec extends AnyFlatSpec with BeforeAndAfterAll:
   private val duel = fixedMap(team("a", -5, 0), team("b", 5, 0))
 
   /** An entity under test, with what is needed to talk to it and to listen to the updates it publishes. */
-  private class Fixture(newEngine: (Seq[String], Int) => MatchEngine = MatchEntity.defaultEngine):
+  private class Fixture(
+      newEngine: (Seq[String], Int) => MatchEngine = MatchEntity.defaultEngine,
+      val matchId: String = s"match-${nextMatchId.incrementAndGet()}",
+      val node: String = "test-node"
+  ):
     private val updates = testKit.createTestProbe[String]()
     private val results = testKit.createTestProbe[MatchEntity.CommandResult]()
     private val snapshots = testKit.createTestProbe[MatchEntity.SnapshotReply]()
-    private val entity = testKit.spawn(MatchEntity.withPublisher("match-1", "test-node", json => updates.ref ! json, newEngine))
+    private val entity = testKit.spawn(MatchEntity.withPublisher(matchId, node, json => updates.ref ! json, newEngine))
 
     def start(players: Seq[String], soldiers: Int = 1): MatchEntity.CommandResult =
       entity ! MatchEntity.Start(players, soldiers, results.ref)
@@ -64,6 +78,8 @@ class MatchEntitySpec extends AnyFlatSpec with BeforeAndAfterAll:
       Iterator.continually(nextUpdate()).find(condition).getOrElse(fail("the expected update never came"))
 
     def expectNoMoreUpdates(): Unit = updates.expectNoMessage(300.millis)
+
+    def killEntity(): Unit = testKit.stop(entity)
 
   private def decode(json: String): GameSnapshot =
     Protocol.decodeServerMessage(json) match
@@ -184,4 +200,83 @@ class MatchEntitySpec extends AnyFlatSpec with BeforeAndAfterAll:
     f.start(Seq("a", "b", "c"))
     f.nextUpdate()
     f.expectNoMoreUpdates()
+  }
+
+  it should "recover the exact persisted turn on another node after a crash" in {
+    val sharedMatchId = s"persisted-match-${nextMatchId.incrementAndGet()}"
+    val node1 = new Fixture(threeTeams, matchId = sharedMatchId, node = "node-1")
+    assert(node1.start(Seq("a", "b", "c")) == MatchEntity.CommandResult.Accepted)
+    assert(node1.shoot("a", "0", Direction.Positive) == MatchEntity.CommandResult.Accepted)
+
+    val turnTwo = node1.updatesUntil(_.turn.owner == "b")
+    assert(turnTwo.projectile.isEmpty)
+
+    // Simulate node-1 crashing and node-2 recovering the same sharded entity from the event journal
+    node1.killEntity()
+    val node2 = new Fixture(threeTeams, matchId = sharedMatchId, node = "node-2")
+
+    val recoveredReply = node2.snapshot()
+    assert(recoveredReply.node == "node-2")
+    val recoveredSnapshot = decode(recoveredReply.update.getOrElse(fail("expected recovered match state")))
+    assert(recoveredSnapshot == turnTwo)
+    assert(recoveredSnapshot.turn.owner == "b")
+
+    // Turn enforcement continues seamlessly on node-2
+    assert(refusalOf(node2.shoot("a")).contains("not your turn"))
+    assert(node2.shoot("b", "0", Direction.Negative) == MatchEntity.CommandResult.Accepted)
+    val turnThree = node2.updatesUntil(_.turn.owner == "c")
+    assert(turnThree.turn.owner == "c")
+  }
+
+  it should "recover a finished match with its winner after a node restart" in {
+    val sharedMatchId = s"finished-match-${nextMatchId.incrementAndGet()}"
+    val node1 = new Fixture(duel, matchId = sharedMatchId, node = "node-1")
+    node1.start(Seq("a", "b"))
+    node1.shoot("a")
+    node1.updatesUntil(_.winner.contains("a"))
+
+    node1.killEntity()
+    val node2 = new Fixture(duel, matchId = sharedMatchId, node = "node-2")
+
+    val reply = node2.snapshot()
+    assert(reply.node == "node-2")
+    assert(decode(reply.update.getOrElse(fail("expected finished state"))).winner.contains("a"))
+    assert(refusalOf(node2.shoot("a")).contains("over"))
+  }
+
+  "MatchCheckpoint" should "faithfully round-trip obstacles with craters, power-ups, and team turn indices" in {
+    val damagedCircle = Obstacle.setCircle(Position(0, 0), 2.0).addExplosion(Circle(Position(0.5, 0.5), 0.5))
+    val damagedPoly = Obstacle
+      .setPolygon(Position(3, 3), Seq(Position(2, 2), Position(4, 2), Position(3, 4)))
+      .addExplosion(Circle(Position(3, 2.5), 0.2))
+    val pA = Player.initPlayer("anna", normalImpactEffect()).setPowerUp(Some(Piercing(Position(1, 1))))
+    val pB = Player.initPlayer("luca", normalImpactEffect())
+    val teamA = Team(
+      pA,
+      Vector(
+        Soldier.initSoldier("anna-1", Position(-6, 1), "anna", Direction.Positive),
+        Soldier.initSoldier("anna-2", Position(-6, -1), "anna", Direction.Positive)
+      ),
+      currentIndex = 1
+    )
+    val teamB = Team(
+      pB,
+      Vector(Soldier.initSoldier("luca-1", Position(6, 0), "luca", Direction.Negative)),
+      currentIndex = 0
+    )
+    val original = GameState(
+      manager = TeamManager(Vector(teamA, teamB), currentIndex = 1),
+      obstacles = Set(damagedCircle, damagedPoly),
+      powerUps = Set(Ricochet(Position(0, 4))),
+      projectile = None,
+      pendingShot = None
+    )
+
+    val checkpoint = MatchCheckpoint.from(original)
+    val restored = checkpoint.toGameState
+
+    assert(GameSnapshot.from(restored) == GameSnapshot.from(original))
+    assert(restored.manager.currentIndex == 1)
+    assert(restored.manager.teams.head.currentIndex == 1)
+    assert(restored.manager.teams.head.owner.getPowerUp.isDefined)
   }

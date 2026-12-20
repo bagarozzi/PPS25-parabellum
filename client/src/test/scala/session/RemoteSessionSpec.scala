@@ -116,3 +116,24 @@ class RemoteSessionSpec extends AnyFlatSpec:
     f.session.receive(Protocol.encode(ChatBroadcast("luca", "nice shot")))
     assert(f.view.chats == Vector(("luca", "nice shot")))
   }
+
+  it should "trigger automatic reconnection only when disconnected during an active match" in {
+    var reconnectAttempts = 0
+    val view = new RecordingView
+    val transport = new RecordingTransport
+    val session = new RemoteSession(view, transport, () => reconnectAttempts += 1)
+
+    session.connectionLost()
+    assert(reconnectAttempts == 1)
+
+    // once the match ends, disconnects do not schedule reconnection
+    session.receive(update(snapshot.copy(winner = Some("a"))))
+    session.connectionLost()
+    assert(reconnectAttempts == 1)
+
+    // nor after an explicit close()
+    val session2 = new RemoteSession(view, transport, () => reconnectAttempts += 1)
+    session2.close()
+    session2.connectionLost()
+    assert(reconnectAttempts == 1)
+  }

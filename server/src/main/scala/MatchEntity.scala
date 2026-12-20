@@ -178,10 +178,11 @@ object MatchEntity:
                         val initialSnapshot = engine.snapshot
                         Effect
                           .persist(MatchStarted(players.toVector, soldiers, checkpoint))
-                          .thenRun: _ =>
+                          .thenRun((_: State) =>
                             flight = None
                             context.log.info(s"Match $matchId started on $node: ${players.mkString(", ")}")
                             publishUpdate(initialSnapshot)
+                          )
                           .thenReply(replyTo)(_ => CommandResult.Accepted)
                   case Shoot(_, _, _, replyTo) =>
                     refuse(replyTo, "the match has not started")
@@ -231,17 +232,19 @@ object MatchEntity:
                             timers.cancel(Tick)
                             Effect
                               .persist(MatchFinished(active.shooter, active.expression, active.direction, winner, finalJson))
-                              .thenRun: _ =>
+                              .thenRun((_: State) =>
                                 if snapshot != active.published then publish(finalJson)
                                 context.log.info(s"Match $matchId is over on $node: $winner wins")
+                              )
                           case None if advanced.state.projectile.isEmpty && advanced.requestedShot.isEmpty =>
                             val nextCheckpoint = MatchCheckpoint.from(advanced.state)
                             flight = None
                             timers.cancel(Tick)
                             Effect
                               .persist(TurnCompleted(active.shooter, active.expression, active.direction, nextCheckpoint))
-                              .thenRun: _ =>
+                              .thenRun((_: State) =>
                                 if snapshot != active.published then publishUpdate(snapshot)
+                              )
                           case None =>
                             if snapshot != active.published then publishUpdate(snapshot)
                             flight = Some(active.copy(engine = advanced, published = snapshot))

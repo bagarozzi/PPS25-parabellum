@@ -1,0 +1,11 @@
+.git
+.github
+.idea
+.bsp
+target
+**/target
+server/data
+report
+demo
+*.pdf
+*.jar
