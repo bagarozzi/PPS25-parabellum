@@ -29,20 +29,20 @@ jobs:
         run: sbt clean
 
       - name: Build Fat Jar
-        run: sbt client/assembly
+        run: sbt assembly
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Parabellum
-          path: **/Parabellum.jar
+          path: target/out/jvm/scala-*/parabellum/Parabellum.jar
 
       - name: Release to GitHub
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            **/Parabellum.jar
+            target/out/jvm/scala-*/parabellum/Parabellum.jar
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
