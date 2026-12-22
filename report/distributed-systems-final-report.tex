@@ -1,29 +1,129 @@
-\documentclass{scrartcl}
+\documentclass[11pt,a4paper]{scrartcl}
+
 \usepackage[utf8]{inputenc}
-\usepackage{hyperref}
-\usepackage{url}
-\usepackage{natbib}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
 \usepackage{graphicx}
-\usepackage{cleveref} % this must be the last package to be loaded
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.multipart,fit,backgrounds,calc,decorations.pathreplacing}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage[nameinlink,noabbrev]{cleveref} % Must be loaded last
 
-\newcommand{\emailaddr}[1]{\href{mailto:#1}{\texttt{#1}}}
+% ---------------------------------------------------------------- Color palette & visual styles
+\definecolor{accentblue}{HTML}{124E78}
+\definecolor{accentteal}{HTML}{0E7C7B}
+\definecolor{accentamber}{HTML}{B5651D}
+\definecolor{accentred}{HTML}{A62639}
+\definecolor{accentgreen}{HTML}{2A7B4F}
+\definecolor{softbg}{HTML}{F4F7FA}
+\definecolor{codebg}{HTML}{F7F9FB}
+\definecolor{codeframe}{HTML}{D0DAE5}
+\definecolor{codekw}{HTML}{0B4F8A}
+\definecolor{codestr}{HTML}{1F6F43}
+\definecolor{codecmt}{HTML}{5C6B7A}
 
-\title{\LARGE
-    Final Report Template\\
-    (replace with your project name)
+% ---------------------------------------------------------------- Code listing style
+\lstdefinelanguage{Scala3}{
+  morekeywords={abstract,case,catch,class,def,derives,do,else,enum,export,extends,false,final,finally,for,given,if,implicit,import,lazy,match,new,null,object,override,package,private,protected,return,sealed,super,then,this,throw,trait,true,try,type,using,val,var,while,with,yield},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]"
 }
-\subtitle{Final Report for the Distributed Systems Course [Your academic year here]}
 
-% Consider watching:
-% https://www.youtube.com/watch?v=ihxSUsJB_14
-% https://www.youtube.com/watch?v=XTFWaV55uDo
+\lstdefinelanguage{HOCON}{
+  morekeywords={true,false,on,off},
+  sensitive=true,
+  morecomment=[l]{\#},
+  morecomment=[l]{//},
+  morestring=[b]"
+}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  keywordstyle=\color{codekw}\bfseries,
+  stringstyle=\color{codestr},
+  commentstyle=\color{codecmt}\itshape,
+  breaklines=true,
+  showstringspaces=false,
+  tabsize=2,
+  xleftmargin=6pt,
+  xrightmargin=6pt,
+  aboveskip=8pt,
+  belowskip=8pt
+}
+
+% ---------------------------------------------------------------- Helper macros
+\newcommand{\emailaddr}[1]{\href{mailto:#1}{\texttt{#1}}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+% Auto-detecting screenshot macro: renders a styled capture slot until figures/#1 is added
+\newcommand{\appscreenshot}[4]{%
+  \begin{figure}
+    \centering
+    \IfFileExists{figures/#1}{%
+      \includegraphics[width=0.92\linewidth]{figures/#1}%
+    }{%
+      \begin{tikzpicture}
+        \node[
+          draw=accentblue!70,
+          dashed,
+          line width=1pt,
+          rounded corners=6pt,
+          fill=softbg,
+          text width=0.88\linewidth,
+          minimum height=4.2cm,
+          align=center,
+          inner sep=12pt
+        ] {
+          \textbf{\color{accentblue}Screenshot Slot: \texttt{figures/#1}}\\[6pt]
+          {\small\color{black!75}#4}
+        };
+      \end{tikzpicture}%
+    }%
+    \caption{#2}
+    \label{#3}
+  \end{figure}
+}
+
+% TikZ shared diagram styles
+\tikzset{
+  box/.style={draw=accentblue, fill=softbg, rounded corners=4pt, line width=0.8pt, align=center, inner sep=6pt, font=\small},
+  nodebox/.style={draw=accentteal, fill=accentteal!8, rounded corners=4pt, line width=0.9pt, align=center, inner sep=6pt, font=\small},
+  dbbox/.style={cylinder, cylinder uses custom fill, cylinder body fill=accentamber!12, cylinder end fill=accentamber!22, draw=accentamber, shape border rotate=90, aspect=0.25, minimum height=1.5cm, minimum width=2.4cm, align=center, font=\small},
+  lbbox/.style={draw=accentamber, fill=accentamber!10, rounded corners=4pt, line width=0.9pt, align=center, inner sep=6pt, font=\small},
+  dangerbox/.style={draw=accentred, fill=accentred!10, rounded corners=4pt, line width=0.9pt, align=center, inner sep=6pt, font=\small},
+  okbox/.style={draw=accentgreen, fill=accentgreen!10, rounded corners=4pt, line width=0.9pt, align=center, inner sep=6pt, font=\small},
+  arrow/.style={-{Stealth[length=2.4mm]}, line width=0.85pt, draw=black!80},
+  darrow/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}, line width=0.85pt, draw=accentblue},
+  dasharrow/.style={-{Stealth[length=2.2mm]}, dashed, line width=0.8pt, draw=black!65},
+  state/.style={draw=accentblue, fill=softbg, rounded corners=8pt, line width=0.9pt, minimum width=2.5cm, minimum height=1.0cm, align=center, font=\small\bfseries}
+}
+
+% ---------------------------------------------------------------- Title metadata
+\title{\LARGE
+  Distributed Parabellum\\[4pt]
+  \large A Fault-Tolerant, Server-Authoritative Multiplayer Platform
+}
+\subtitle{Final Report for the Distributed Systems Course (a.y.\ 2025--2026)\\
+Master's Degree in Computer Science and Engineering --- University of Bologna, Campus of Cesena}
 
 \author{
-    Author 1 \\ \emailaddr{author1@email.it}
-    \and
-    Author 2 \\ \emailaddr{author2@gmail.com}
-    \and
-    Author 3 \\ \emailaddr{author3@unibo.it}
+  Pietro Sbaraccani \\
+  \emailaddr{pietro.sbaraccani@studio.unibo.it}
 }
 
 \date{\today}
@@ -33,558 +133,1016 @@
 \maketitle
 
 \begin{abstract}
-    Up to $\sim$2000 characters briefly describing the project.
+Distributed Parabellum is the distributed online multiplayer evolution of \emph{Parabellum}, a turn-based artillery game originally developed as a single-machine desktop application for the Paradigms of Programming and Software Engineering (PPS) course. In Parabellum, teams of soldiers battle across a 2D Cartesian battlefield by firing projectiles whose flight paths follow player-authored mathematical expressions such as \code{sin(x) * 3}. While the original prototype executed locally on a single workstation, this project transforms the game into a fault-tolerant, horizontally scalable multiplayer platform supporting concurrent 2--4 player matches, authenticated user accounts, username-based friend graphs, real-time match invitations, and both lobby direct messaging and in-game chat.
+
+From a distributed systems engineering perspective, the platform is structured as a symmetric, server-authoritative cluster fronted by a stateless HTTP and WebSocket reverse proxy and backed by a shared relational event store. Game matches and user accounts are modeled as location-transparent, single-writer stateful entities partitioned across cluster nodes via dynamic sharding. Match state is persisted via per-turn event sourcing with periodic snapshots, avoiding database saturation during 60\,Hz projectile physics while guaranteeing deterministic entity recovery on surviving nodes after crashes. Real-time synchronization relies on full-snapshot broadcasts over distributed publish-subscribe topics and auto-reconnecting WebSockets, enabling seamless late-joining and mid-match failover. Under network partitions, the system explicitly favors Consistency over Availability (CP/PC in CAP/PACELC terms) via quorum-based Split-Brain Resolution (\code{keep-majority}), downing isolated minority nodes to preserve single-writer match integrity. The system is implemented in Scala~3 with Apache Pekko, PostgreSQL, Nginx, Docker Compose, and ScalaFX, and validated through 133 automated unit, integration, and 3-node cluster failover tests alongside live multi-container fault-injection procedures.
 \end{abstract}
 
-\section*{Disclaimer (if needed)}
+\tableofcontents
 
-During the preparation of this work, the author(s) used [NAME TOOL / SERVICE] to [REASON].
-
-After using this tool/service, 
-the author(s) reviewed and edited the content as needed 
-and take(s) full responsibility for the content of the final report/artifact.
-
-\section*{Quick \LaTeX{} suggestions}
-
-If you need to cite a reference, you can use the \texttt{cite} command, 
-like providing the BibTex key of some entry in the \texttt{references.bib} file, 
-e.g.: \cite{adams1995hitchhiker}.
-
-You can find pre-coocked BibTex entries for most Computer Science papers on \href{https://dblp.uni-trier.de/}{DBLP}.
-
-If you need to include an image,
-let \LaTeX{} decide where to put it by using the \texttt{figure} environment,
-with a \texttt{includegraphics} command inside it.
-%
-If your need to reference a figure,
-use the \texttt{label} command to assign a label to the figure,
-and then use the \texttt{cref} command to reference it.
-%
-Put figures in the \texttt{figures} folder.
-%
-A complete example is shown in \cref{fig:universe}.
-
-\begin{figure}
-    \centering
-    \includegraphics[width=0.5\textwidth]{figures/universe.jpg}
-    \caption{This is an example image}
-    \label{fig:universe}
-\end{figure}
-
-Do \textbf{not} put any placement constraint on figures,
-such as \texttt{[h]} or \texttt{[h!]}.
-%
-Same considerations apply for other floating elements 
-(e.g. tables, algorithms, listings, etc.).
-
-Do \textbf{not} use the \texttt{\textbackslash\textbackslash} or \texttt{\textbackslash newline} commands to break lines.
-
-Just leave an empty line between two paragraphs to start a new one.
-%
-The new line will be automatically indented.
-%
-This is intended: it is the \LaTeX{} way to separate capoverses.
-
+% ==============================================================================
 \section{Concept}\label{concept}
 
-Here you should explain:
+\subsection{Product Vision and Background}
+
+\emph{Distributed Parabellum} is a client-server online multiplayer gaming platform consisting of two primary deliverables: a cross-platform graphical desktop application for end users and a fault-tolerant, clustered backend service coordinating authentication, social interactions, and authoritative match execution. The game mechanics build upon \emph{PPS25-Parabellum}, a single-machine Scala~3 and ScalaFX application previously co-developed as a group project for the PPS course. Whereas that earlier release supported only hot-seat local play on a single screen, the work documented in this report represents an independent distributed systems engineering effort that re-architects the codebase into a clean three-module structure (\code{core}, \code{client}, \code{server}) and introduces a clustered, event-sourced multiplayer backend.
+
+In Parabellum, between two and four players command teams of one to ten soldiers spawned in equal-area sectors of a 2D Cartesian plane populated with destructible circular and polygonal obstacles as well as power-ups (\emph{Ricochet}, \emph{Burden}, \emph{Piercing}, and \emph{Random}). On each turn, the active player enters a mathematical function $y = f(x)$ and selects a horizontal firing direction (\code{Positive} or \code{Negative}). The projectile follows the translated curve starting from the active soldier's position, carving blast craters out of obstacles, triggering power-ups, or eliminating opposing soldiers until a single team survives.
+
+\subsection{Use Cases, Actors, and Interaction Patterns}
+
+The system serves two distinct roles:
 
 \begin{itemize}
-  \item The type of product developed with that project, for example (non-exhaustive):
-  %
-  \begin{itemize}
-    \item Application (with GUI, be it mobile, web, or desktop)
-    \item Command-line application (CLI could be used by humans or scripts)
-    \item Library
-    \item Web-service(s)
-  \end{itemize}
-
-  \item Use case description:
-  %
-  \begin{itemize}
-    \item \emph{what} is the software doing?
-    \item \emph{where} are the users?
-    \item \emph{when} and \emph{how frequently} do they interact with the system?
-    \item \emph{how} do they \emph{interact} with the system? which \emph{devices} are they using?
-    \item does the system need to \emph{store} user's \textbf{data}? \emph{which}? \emph{where}?
-    \item most likely, there will be \emph{multiple} \textbf{roles}
-  \end{itemize}
-
-  \item Why is distribution needed?
-  %
-  \begin{itemize}
-    \item geographically distributed environments?
-    \item computation speedup?
-    \item resource sharing?
-    \item fault tolerance?
-    \item other reasons?
-  \end{itemize}
-  %
-  In any case, please elaborate.
+  \item \textbf{Player (End User):} Interacts exclusively through the desktop GUI client on a personal workstation (Windows, macOS, or Linux) over an IP network. Players perform low-frequency control actions (account registration, login, friend requests, match creation, invitations) alongside bursty real-time interactions: reading and sending lobby direct messages, typing in-game chat, submitting trajectory functions roughly once every 10--30 seconds during active turns, and receiving smooth visual frame updates (up to 60\,Hz while a projectile is in flight). Players may also play offline local matches or practice in the single-player shooting range without connecting to a cluster.
+  \item \textbf{Cluster Operator (Administrator):} Deploys, scales, and monitors the server cluster, load balancer, and relational database through containerized orchestration tools, inspecting node membership and liveness via diagnostic HTTP endpoints.
 \end{itemize}
 
+The platform persists two categories of user data in a durable centralized relational store accessible to all cluster nodes:
+
+\begin{enumerate}
+  \item \textbf{Account and Social State:} Normalized usernames, salted password hashes, confirmed friend lists, pending incoming and outgoing friend requests, and recent direct-message histories (capped at the latest 50 messages per conversation pair).
+  \item \textbf{Match Event Logs and Checkpoints:} Turn-by-turn match lifecycle events (match initialization with initial map geometry and team placement, completed turn checkpoints including obstacle craters, remaining soldiers, held power-ups, and turn indices, and final match outcomes).
+\end{enumerate}
+
+\subsection{Why Distribution Is Needed}
+
+Moving Parabellum from a local hot-seat application to an online multiplayer service requires distribution for four fundamental reasons:
+
+\begin{itemize}
+  \item \textbf{Geographically Distributed Participants:} Players sit on separate machines connected over unreliable networks and cannot share a single local process or memory space. A server-authoritative architecture prevents client-side tampering (such as forging out-of-turn shots or spoofing opponent identities) and provides a single source of truth for map collisions and elimination rules.
+  \item \textbf{Horizontal Scalability Across Concurrent Matches:} While a single match simulates lightweight 2D physics, hosting many concurrent 2--4 player matches and persistent WebSocket streams eventually saturates a single node's CPU, memory, and file descriptors. Partitioning matches and user accounts across multiple cluster nodes allows capacity to grow horizontally by adding new nodes at runtime.
+  \item \textbf{Fault Tolerance and High Continuity:} In a single-server deployment, a process crash or machine reboot abruptly terminates every ongoing match and disconnects all users. Distributing stateful entities across a multi-node cluster backed by event-sourced persistence ensures that if a hosting node crashes, surviving nodes detect the failure, re-instantiate the affected matches from their latest persisted turn, and allow clients to resume seamlessly.
+  \item \textbf{Location Transparency for Clients:} Clients should not need to know which physical node hosts a specific match or friend's account. A load-balanced entry gateway combined with cluster-wide entity routing and distributed publish-subscribe allows any client connected to any healthy node to interact transparently with any match or user in the cluster.
+\end{itemize}
+
+% ==============================================================================
 \section{Requirements Elicitation and Analysis}\label{requirements}
 
+This section defines \emph{what} the system must provide independently of how it is engineered. Requirements are divided into Functional (\code{FR}), Non-Functional (\code{NFR}), and Implementation (\code{IR}) categories, each paired with a verifiable acceptance criterion referenced during validation (\cref{validation}).
+
+\subsection{Domain Glossary}
+
+\begin{description}
+  \item[Match] An authoritative 2--4 player game instance uniquely identified by an alphanumeric match ID, progressing through discrete turns until one team remains.
+  \item[Turn] The atomic gameplay progression unit in which the current player submits one valid trajectory expression, the projectile flies until collision or boundary exit, and control advances to the next living team.
+  \item[Trajectory Function] A mathematical expression in variable $x$ (e.g., \code{sin(x) * 3}, \code{0.1 * x\^{}2}) parsed into a curve evaluated relative to the firing soldier's coordinates and chosen horizontal direction.
+  \item[Game Snapshot] A self-contained, plain-data description of the entire visible battlefield (living soldiers, obstacle shapes and explosion craters, power-ups, active projectile coordinates, current turn owner, and winner) broadcast to clients.
+  \item[Single-Writer Entity] A stateful domain object (either a User or a Match) that has at most one active authoritative instance across the entire cluster at any instant.
+  \item[Shard] A logical partition grouping entities by deterministic hash of their entity ID, enabling dynamic placement and load rebalancing across cluster nodes.
+  \item[Event Sourcing] A persistence strategy that stores immutable domain events representing state transitions in an append-only journal rather than overwriting mutable rows in place.
+  \item[Quorum / Split-Brain] A network partition scenario where cluster nodes split into disconnected subsets; a quorum rule ensures at most one strict majority partition remains active to prevent conflicting single-writer instances.
+\end{description}
+
+\subsection{Functional Requirements}
+
+\cref{tab:fr} enumerates the functional requirements derived from the project vision.
+
+\begin{longtable}{@{}p{1.2cm}p{5.5cm}p{7.6cm}@{}}
+\caption{Functional requirements and verifiable acceptance criteria.}\label{tab:fr}\\
+\toprule
+\textbf{ID} & \textbf{Requirement} & \textbf{Acceptance Criterion} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Requirement} & \textbf{Acceptance Criterion} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{3}{r}{\footnotesize\emph{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+\code{FR-01} & \textbf{Account Registration:} Users can register unique case-insensitive usernames (3--32 chars: \code{a-z}, \code{0-9}, \code{-}, \code{\_}) with passwords (8--128 chars). & Valid registration returns \code{201 Created}; duplicate names (even differing in case or submitted concurrently across nodes) return \code{409 Conflict}; invalid formats return \code{400 Bad Request}. \\
+\addlinespace[4pt]
+\code{FR-02} & \textbf{Secure Login \& Recovery:} Registered users authenticate to obtain a bearer token valid across all cluster nodes; accounts survive full node or cluster restarts. & Valid credentials return \code{200 OK} with a signed token; wrong password or unknown user both return \code{401 Unauthorized} with an identical error message; login succeeds after node restart. \\
+\addlinespace[4pt]
+\code{FR-03} & \textbf{Friend Request Workflow:} Authenticated users can send username-based friend requests, list friends and pending incoming/outgoing requests, and accept or decline incoming requests. & Requests update both sender and receiver states symmetrically; mutual requests immediately establish friendship; self-requests or requests to nonexistent accounts are refused; friendships survive restarts. \\
+\addlinespace[4pt]
+\code{FR-04} & \textbf{Lobby Direct Messaging:} Confirmed friends can exchange persistent private text messages (up to 300 chars) and retrieve recent conversation history (last 50 messages). & Sending to a friend returns \code{200 OK}, appends to both users' histories, and pushes a real-time notification if the recipient is online; non-friends receive \code{409 Conflict}. \\
+\addlinespace[4pt]
+\code{FR-05} & \textbf{Real-Time Match Invitations:} A player can invite a confirmed friend to join a specific match ID, receiving an interactive join prompt in the recipient's lobby UI. & Inviting a friend pushes a real-time invitation event carrying inviter username and match ID; accepting the invitation connects the invitee directly to the match stream. \\
+\addlinespace[4pt]
+\code{FR-06} & \textbf{Concurrent 2--4 Player Match Creation:} Authenticated users can start named matches with 2--4 existing accounts (including themselves) and 1--10 soldiers per team. & Creating a valid match initializes a randomized obstacle/power-up map and returns \code{200 OK}; starting a match without oneself returns \code{403}; nonexistent players or duplicate match IDs return \code{409}. \\
+\addlinespace[4pt]
+\code{FR-07} & \textbf{Authoritative Turn \& Shot Validation:} Only the authenticated player whose turn it is may shoot when no projectile is in flight, using a syntactically valid mathematical function. & Out-of-turn shots, concurrent mid-flight shots, or unparseable expressions are rejected with an explanatory error message without mutating match state; valid shots spawn a projectile. \\
+\addlinespace[4pt]
+\code{FR-08} & \textbf{Real-Time Snapshot Synchronization:} Connected clients receive the full current match snapshot upon joining and every subsequent state change (projectile movement, craters, eliminations, turn handoff, victory). & Late-joining or reconnecting clients render the exact current board immediately; all followers observe identical projectile trajectories and victory outcomes. \\
+\addlinespace[4pt]
+\code{FR-09} & \textbf{In-Game Match Chat:} Players connected to an online match can broadcast chat messages (up to 200 chars) to all participants of that match. & A chat message sent over the match stream is broadcast to all followers tagged with the authenticated sender's username and rendered in the in-game chat overlay. \\
+\addlinespace[4pt]
+\code{FR-10} & \textbf{Cluster \& Match Observability:} Operators and tests can query node health, cluster membership/unreachability, and the hosting node of a match. & \code{GET /health} returns \code{200} when Up and \code{503} when downed; \code{GET /cluster/status} reports Up and unreachable members; \code{GET /matches/\{id\}} returns the hosting node and current snapshot. \\
+\addlinespace[4pt]
+\code{FR-11} & \textbf{Desktop Graphical Client:} A graphical desktop application provides home menu (local \& shooting range modes plus account/friends/DM panel), online match lobby, battlefield renderer with trajectory trace and in-game chat, and end-game screen. & All workflows execute smoothly without blocking the UI thread; invalid inputs surface temporary feedback banners; expired tokens safely return the user to login. \\
+\end{longtable}
+
+\subsection{Non-Functional Requirements}
+
+\cref{tab:nfr} captures the distributed systems quality attributes and their measurable acceptance criteria.
+
+\begin{longtable}{@{}p{1.3cm}p{5.4cm}p{7.6cm}@{}}
+\caption{Non-functional requirements and acceptance criteria.}\label{tab:nfr}\\
+\toprule
+\textbf{ID} & \textbf{Requirement} & \textbf{Acceptance Criterion} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Requirement} & \textbf{Acceptance Criterion} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{3}{r}{\footnotesize\emph{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+\code{NFR-01} & \textbf{Location Transparency:} Any client request or WebSocket connection arriving at any cluster node must reach the target user or match transparently. & Creating a match via Node~A and playing or querying it via Node~B succeeds identically to local access. \\
+\addlinespace[4pt]
+\code{NFR-02} & \textbf{Horizontal Scalability \& Rebalancing:} Adding a new server node to a running cluster must expand capacity and distribute shards across all active nodes. & Starting a 4th node in a 3-node cluster causes it to reach \code{Up} status automatically and host newly created or rebalanced match entities. \\
+\addlinespace[4pt]
+\code{NFR-03} & \textbf{Single-Writer Consistency:} Each match and user account must maintain a single authoritative state with strictly serialized mutations. & Concurrent conflicting writes (duplicate registrations or simultaneous shots) resolve deterministically with at most one accepted transition. \\
+\addlinespace[4pt]
+\code{NFR-04} & \textbf{Per-Turn Fault Tolerance \& Recovery:} Completed turns and finished match outcomes must survive hard crashes of the hosting server node without manual intervention. & Killing the container hosting an active match after Turn~1 causes the cluster to detect the failure and recover the exact Turn~2 board on a surviving node from the persistent journal. \\
+\addlinespace[4pt]
+\code{NFR-05} & \textbf{Split-Brain Safety (CP over AP):} During a network partition, the cluster must never run two divergent copies of the same match or user entity. & Disconnecting 1 node from a 3-node cluster causes the 2-node majority to down the unreachable node while the isolated minority self-terminates; matches remain playable on the majority side. \\
+\addlinespace[4pt]
+\code{NFR-06} & \textbf{Reconnection Resilience:} Clients disconnected by transient network faults or node failovers must automatically reconnect and resynchronize state. & After a hosting node terminates, connected clients detect socket closure, reconnect through the load balancer within seconds, and render the recovered match snapshot. \\
+\addlinespace[4pt]
+\code{NFR-07} & \textbf{Password \& Identity Security:} Passwords must never be stored in plaintext; player identities on commands must derive exclusively from verified cryptographic tokens. & Database records contain only salted PBKDF2 digests; forged, tampered, or expired tokens are rejected with \code{401 Unauthorized}; clients cannot impersonate another player when shooting or chatting. \\
+\addlinespace[4pt]
+\code{NFR-08} & \textbf{Storage Efficiency under Real-Time Play:} Real-time projectile simulation (60\,Hz) must not perform synchronous database writes on every physics tick. & Journal appends occur strictly once at match start, once per completed turn, and once at match completion, with periodic state snapshots every 10 events. \\
+\end{longtable}
+
+\subsection{Implementation Requirements}
+
+The course proposal establishes explicit technological constraints (\cref{tab:ir}), motivated by alignment with the existing PPS Scala~3 codebase, the pedagogical objectives of the Distributed Systems course (actor-model cluster middleware), and reproducible container-based grading.
+
+\begin{table}
+  \centering
+  \caption{Implementation constraints mandated by the project proposal.}\label{tab:ir}
+  \begin{tabularx}{\linewidth}{@{}l X X@{}}
+    \toprule
+    \textbf{ID} & \textbf{Constraint} & \textbf{Rationale \& Verification} \\
+    \midrule
+    \code{IR-01} & Scala~3 \& sbt multi-module build (\code{core}, \code{client}, \code{server}). & Reuses the PPS game logic headlessly in \code{core} without pulling GUI dependencies into \code{server}; verified via \code{sbt test}. \\
+    \addlinespace[3pt]
+    \code{IR-02} & Apache Pekko (Typed, Cluster, Sharding, Persistence, PubSub, HTTP/Streams). & Directly fulfills the course learning goals on actor-model concurrency, cluster membership, sharding, and event sourcing. \\
+    \addlinespace[3pt]
+    \code{IR-03} & PostgreSQL (JDBC persistence) and JWT + PBKDF2 authentication. & Industry-standard durable relational journal for containerized deployments (with H2 fallback for local dev) and stateless cryptographic auth. \\
+    \addlinespace[3pt]
+    \code{IR-04} & Docker \& Docker Compose deployment package with load balancer. & Guarantees one-command multi-node cluster reproduction (3+1 nodes, PostgreSQL, Nginx) for evaluation and fault injection. \\
+    \addlinespace[3pt]
+    \code{IR-05} & ScalaFX desktop client UI. & Preserves continuity with the original PPS25-Parabellum visual renderer while adding online account, social, and lobby views. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Relevant Distributed System Features}\label{ds-features}
+
+Not every distributed system property carries equal weight for a turn-based multiplayer game. Below we motivate which characteristics drive our architecture and which are deliberately deprioritized.
+
 \begin{itemize}
-  \item The requirements must explain \textbf{what} (not how) the software
-  being produced should do.
-  %
-  \begin{itemize}
-    \item you should not focus on the particular problems, but exclusively on
-    what you want the application to do.
-  \end{itemize}
-
-  \item Requirements must be clearly identified, and possibly numbered
-
-  \item Requirements are divided into:
-  %
-  \begin{itemize}
-    \item \textbf{Functional}: some functionality the software should provide to the user
-
-    \item \textbf{Non-functional}: requirements that do not directly concern behavioural aspects, such as consistency, availability, etc.
-
-    \item \textbf{Implementation}: constrain the entire phase of system realization, 
-    for instance by requiring the use of a specific programming language and/or a specific software tool
-    %
-    \begin{itemize}
-      \item these constraints should be adequately justified by political / economic / administrative reasons\ldots{}
-      \item \ldots{} otherwise, implementation choices should emerge \emph{as  a consequence of} design
-    \end{itemize}
-  \end{itemize}
-
-  \item If there are domain-specific terms, these should be explained in a glossary
-  
-  \item Each requirement must have its own \textbf{acceptance criterion}
-  %
-  \begin{itemize}
-    \item these will be important for the validation phase
-  \end{itemize}
+  \item \textbf{Transparency (Critical):} \emph{Location transparency} and \emph{migration transparency} are essential: clients connect to a single load-balanced address and reference matches solely by logical ID, completely unaware of which cluster node currently hosts the entity or whether it migrated after a crash. \emph{Failure transparency} is partially achieved: clients observe a brief reconnection notice during failover, then seamlessly resume on the exact post-turn board.
+  \item \textbf{Fault Tolerance \& Dependability (Critical):} Server nodes are expected to crash or become partitioned without causing permanent loss of accounts, friendships, or completed match turns. \emph{Integrity} and \emph{safety} (never allowing two diverging instances of the same match) take strict precedence over uninterrupted availability during minority network partitions.
+  \item \textbf{Scalability (High):} Concurrent matches are naturally independent workloads. Horizontal scale-out via entity sharding allows throughput and concurrent match count to grow proportionally with the number of cluster nodes.
+  \item \textbf{Security \& Trust (High):} Because clients run on untrusted end-user machines, the cluster must authenticate every user cryptographically, protect stored passwords against offline brute-force attacks, and enforce turn authorization strictly on the server.
+  \item \textbf{Resource Sharing (Moderate):} Cluster nodes share a single relational journal store for durable event persistence and coordinate shard ownership dynamically via cluster gossip and a coordinator singleton.
+  \item \textbf{Openness \& Interoperability (Moderate):} Exposing a clean JSON-over-HTTP/WebSocket wire protocol decouples the backend from ScalaFX; alternative web, mobile, or CLI clients can interoperate with the cluster without modifying server code. Internal cluster messages remain homogeneous (JVM-to-JVM binary CBOR).
+  \item \textbf{Performance, Concurrency \& Bandwidth (High):} Projectile flight ticks at roughly 60\,Hz ($\Delta t = 16$\,ms). Running physics in memory, deduplicating unchanged frames, dropping stale frames in bounded WebSocket outboxes, and committing events only at turn boundaries keep latency low and database I/O minimal.
+  \item \textbf{Maintainability \& Evolvability (High):} Isolating pure game rules in \code{core} from UI (\code{client}) and distributed orchestration (\code{server}), and keeping the server organized into seven concise cohesive files, avoids accidental complexity while keeping all distributed guarantees clear and testable.
+  \item \textbf{Economy \& Cost (Low/Moderate):} The platform targets modest academic and self-hosted deployments; minimizing database write amplification via per-turn event sourcing and using lightweight Alpine container images keeps CPU and RAM footprints small enough to run a 4-node cluster, PostgreSQL, and Nginx on a single laptop.
 \end{itemize}
 
-\subsection{Relevant Distributed System Features}
-\label{ds-features}
-
-Motivate which distributed system features are relevant for your project, and which are not.
-%
-\begin{itemize}
-  \item transparency
-  \begin{itemize}
-    \item does your system need to hide distribution details from users or developers?
-    \item is it important that failures, location, or replication are invisible?
-  \end{itemize}
-
-  \item fault tolerance, dependability -- availability, reliability, integrity, maintainability, safety
-  \begin{itemize}
-    \item what happens if a component fails? is uninterrupted service required?
-    \item is data loss or corruption unacceptable?
-    \item how quickly must the system recover from faults?
-  \end{itemize}
-
-  \item scalability
-  \begin{itemize}
-    \item will the system need to handle increasing numbers of users, requests, or data?
-    \item is it expected to grow over time?
-  \end{itemize}
-
-  \item security, trust
-  \begin{itemize}
-    \item is sensitive data being processed or stored?
-    \item are there multiple user roles with different permissions?
-    \item is authentication or authorization required?
-  \end{itemize}
-
-  \item resource sharing
-  \begin{itemize}
-    \item do multiple users or components need access to shared resources?
-    \item is coordination or synchronization needed?
-  \end{itemize}
-
-  \item openness, interoperability, heterogeneity of components
-  \begin{itemize}
-    \item Will your system interact with external systems or use components built with different technologies?
-    \item Is standardization or compatibility important?
-  \end{itemize}
-
-  \item evolvability, maintainability
-  \begin{itemize}
-    \item Will the system need to be updated or extended after deployment?
-    \item Is long-term maintenance a concern?
-  \end{itemize}
-
-  \item performance, concurrency, computation / communication efficiency, bandwidth
-  \begin{itemize}
-    \item Are there strict requirements on response time or throughput?
-    \item Will many operations happen in parallel?
-    \item Is network usage a concern?
-  \end{itemize}
-
-  \item economy, costs  
-  \begin{itemize}
-    \item Are there budget constraints for development, deployment, or operation?
-    \item Is minimizing resource usage important?
-  \end{itemize}
-\end{itemize}
-
+% ==============================================================================
 \section{Design}\label{design}
 
-This chapter explains the strategies used to meet the requirements identified in the analysis. 
-%
-Ideally, the design should be the same, regardless of the technological choices made during the implementation phase.
-
-\begin{quote}
-You can re-arrange the sections as you prefer, but all the sections must be present in the end
-\end{quote}
-
-\noindent
-\textbf{Important:} try to motivate your design choices in relation to the requirements and features identified 
-in \cref{requirements} and \cref{ds-features}.
+In accordance with good architectural practice and the principle of separating conceptual design from concrete middleware bindings, this section presents the system's architecture, infrastructure, domain model, interaction patterns, consistency model, fault-tolerance strategies, and security design in technology-agnostic terms. Concrete mappings to Apache Pekko, PostgreSQL, Nginx, and ScalaFX are deferred to \cref{implementation}.
 
 \subsection{Architecture}\label{architecture}
 
-\begin{itemize}
-  \item Which architectural style?
-  %
-  \begin{itemize}
-    \item why?
-  \end{itemize}
-\end{itemize}
+Distributed Parabellum adopts a \textbf{hybrid Client-Server + Sharded Single-Writer Actor Cluster + Event-Driven Publish-Subscribe} architectural style, organized around four complementary viewpoints:
+
+\begin{enumerate}
+  \item \textbf{Logical/Module View:} The system separates pure, deterministic game domain rules (\emph{Core}) from presentation (\emph{Client}) and distributed coordination (\emph{Server Cluster}). Both Client (for local offline play) and Server (for authoritative online matches) reuse the exact same pure match engine.
+  \item \textbf{Concurrency/Process View:} Rather than sharing mutable state behind locks across thread pools, every active \emph{User} and \emph{Match} is encapsulated as an isolated, single-threaded asynchronous actor processing commands sequentially from its mailbox. Slow CPU-bound cryptographic operations (password hashing and verification) are offloaded to a dedicated blocking worker pool so stateful entities never stall.
+  \item \textbf{Distribution/Sharding View:} Cluster nodes are symmetric peers---every node runs both an identical client-facing Gateway and a Shard Region hosting a subset of \emph{User} and \emph{Match} entities. When a Gateway receives a command for an entity hosted on another node, the sharding fabric routes the message transparently over the cluster transport.
+  \item \textbf{Streaming/PubSub View:} Clients subscribe to real-time updates through local per-node topic hubs joined to a cluster-wide publish-subscribe mesh. Thus, a Match entity running on Node~2 can broadcast snapshots to players whose WebSockets are terminated on Node~1 and Node~3 without maintaining direct socket references.
+\end{enumerate}
+
+\cref{fig:arch-component} illustrates this layered component architecture and cross-node routing flow.
+
+\begin{figure}
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[node distance=0.9cm and 1.2cm]
+    % Client side
+    \node[box, minimum width=3.2cm, minimum height=2.6cm] (client) {
+      \textbf{Desktop Client}\\[4pt]
+      \footnotesize Home / Social UI\\
+      \footnotesize Lobby \& Battlefield Renderer\\
+      \footnotesize LocalSession (Offline)\\
+      \footnotesize RemoteSession (HTTP/WS\\
+      \footnotesize + Auto-Reconnect)
+    };
+
+    % Load balancer
+    \node[lbbox, right=1.0cm of client, minimum width=2.4cm, minimum height=2.2cm] (lb) {
+      \textbf{Reverse Proxy /}\\
+      \textbf{Load Balancer}\\[4pt]
+      \footnotesize HTTP + WS Upgrade\\
+      \footnotesize Passive Failover\\
+      \footnotesize Dynamic DNS
+    };
+
+    % Node 1 box
+    \node[nodebox, right=1.3cm of lb, yshift=1.8cm, minimum width=6.4cm, minimum height=2.5cm] (n1bg) {};
+    \node[anchor=north west, font=\footnotesize\bfseries, text=accentteal] at (n1bg.north west) {Cluster Node 1 (Symmetric Peer)};
+    \node[box, fill=white, minimum width=1.8cm, font=\scriptsize] (gw1) at ($(n1bg.west)+(1.15cm,-0.25cm)$) {HTTP / WS\\Gateway\\+ Auth};
+    \node[box, fill=white, minimum width=1.7cm, font=\scriptsize] (hub1) at ($(n1bg.center)+(0.05cm,-0.25cm)$) {Local\\PubSub\\Hub};
+    \node[box, fill=white, minimum width=1.9cm, font=\scriptsize] (sr1) at ($(n1bg.east)+(-1.15cm,-0.25cm)$) {Shard Region\\User(\emph{anna})\\Match(\emph{g-1})};
+
+    % Node 2 box
+    \node[nodebox, right=1.3cm of lb, yshift=-1.8cm, minimum width=6.4cm, minimum height=2.5cm] (n2bg) {};
+    \node[anchor=north west, font=\footnotesize\bfseries, text=accentteal] at (n2bg.north west) {Cluster Node 2 (Symmetric Peer)};
+    \node[box, fill=white, minimum width=1.8cm, font=\scriptsize] (gw2) at ($(n2bg.west)+(1.15cm,-0.25cm)$) {HTTP / WS\\Gateway\\+ Auth};
+    \node[box, fill=white, minimum width=1.7cm, font=\scriptsize] (hub2) at ($(n2bg.center)+(0.05cm,-0.25cm)$) {Local\\PubSub\\Hub};
+    \node[box, fill=white, minimum width=1.9cm, font=\scriptsize] (sr2) at ($(n2bg.east)+(-1.15cm,-0.25cm)$) {Shard Region\\User(\emph{luca})\\Match(\emph{g-2})};
+
+    % Database
+    \coordinate (midnodes) at ($(n1bg.east)!0.5!(n2bg.east)$);
+    \node[dbbox, right=1.1cm of midnodes] (db) {\textbf{Shared}\\\textbf{Event Store}\\\footnotesize Journal \&\\\footnotesize Snapshots};
+
+    % Arrows
+    \draw[darrow] (client) -- node[above, font=\scriptsize]{REST / WS} (lb);
+    \draw[arrow] (lb.east) -- (gw1.west);
+    \draw[arrow] (lb.east) -- (gw2.west);
+    \draw[darrow] (gw1) -- (hub1);
+    \draw[darrow] (gw2) -- (hub2);
+    \draw[arrow] (gw1.north) to[bend left=18] node[above, font=\scriptsize]{Location-transparent shard ask} (sr1.north);
+    \draw[dasharrow] (gw1.south east) -- node[sloped, above, font=\scriptsize]{Remote route} (sr2.north west);
+    \draw[darrow, accentteal] (hub1) -- node[right, font=\scriptsize, align=center]{Cluster\\PubSub Mesh} (hub2);
+    \draw[arrow, accentamber] (sr1.east) -- node[above, sloped, font=\scriptsize]{Per-turn events} (db.west);
+    \draw[arrow, accentamber] (sr2.east) -- node[below, sloped, font=\scriptsize]{Account/turn events} (db.west);
+  \end{tikzpicture}%
+  }
+  \caption{Layered component and location-transparent sharding architecture across symmetric cluster nodes.}
+  \label{fig:arch-component}
+\end{figure}
 
 \subsection{Infrastructure}\label{infrastructure}
 
+The production deployment infrastructure consists of four distinct tiers running on a dedicated private container bridge network, with only the load balancer exposed externally (\cref{fig:deployment}):
+
 \begin{itemize}
-  \item are there \emph{infrastructural components} that need to be introduced? \emph{how many}?
-  %
-  \begin{itemize}
-    \item e.g.~\emph{clients}, \emph{servers}, \emph{load balancers},
-    \emph{caches}, \emph{databases}, \emph{message brokers},
-    \emph{queues}, \emph{workers}, \emph{proxies}, \emph{firewalls},
-    \emph{CDNs}, \emph{etc.}
-  \end{itemize}
-
-  \item how do components \emph{distribute} over the network? \emph{where}?
-  %
-  \begin{itemize}
-    \item e.g.~do servers / brokers / databases / etc. sit on the same
-    machine? on the same network? on the same datacenter? on the same
-    continent?
-  \end{itemize}
-
-  \item how do components \emph{find} each other?
-  %
-  \begin{itemize}
-    \item how to \emph{name} components?
-    \item e.g.~DNS, \emph{service discovery}, \emph{load balancing},
-    \emph{etc.}
-  \end{itemize}
+  \item \textbf{Client Tier:} One or more end-user desktop workstations running the graphical client outside the private server network, communicating exclusively with the reverse proxy's single HTTP/WebSocket port (\code{8080}).
+  \item \textbf{Ingress / Load Balancing Tier:} A single stateless reverse proxy instance handling HTTP/1.1 connection multiplexing, WebSocket \code{Upgrade} forwarding, passive upstream health eviction, and dynamic DNS re-resolution of backend nodes.
+  \item \textbf{Cluster Compute Tier:} Three identical stateful cluster nodes (\code{node1}, \code{node2}, \code{node3}) forming an odd-sized quorum (minimum size 3 so that any single-node failure or network isolation leaves a strict majority of 2 nodes). An optional fourth node (\code{node4}) can be launched on demand to demonstrate live horizontal scale-out. Nodes discover each other via configured cluster seed addresses and register under a shared network DNS alias so the load balancer automatically detects scaled-out replicas.
+  \item \textbf{Persistence Tier:} A shared relational database instance backed by a persistent storage volume, holding the append-only event journal, periodic state snapshots, and sharding remember-entities state.
 \end{itemize}
 
-\begin{quote}
-Component diagrams are welcome here
-\end{quote}
+\begin{figure}
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    % Clients
+    \node[box, minimum width=2.4cm] (c1) {\textbf{Client 1}\\\footnotesize Player \emph{anna}};
+    \node[box, below=0.5cm of c1, minimum width=2.4cm] (c2) {\textbf{Client 2}\\\footnotesize Player \emph{luca}};
+    \node[box, below=0.5cm of c2, minimum width=2.4cm] (c3) {\textbf{Client $k$}\\\footnotesize Player \emph{marco}};
+
+    % LB
+    \node[lbbox, right=1.3cm of c2, minimum width=2.5cm, minimum height=2.2cm] (lb) {\textbf{Load Balancer}\\\footnotesize Port \code{:8080}\\\footnotesize DNS alias:\\\code{parabellum-node}};
+
+    % Cluster nodes
+    \node[nodebox, right=1.6cm of lb, yshift=1.9cm, minimum width=2.9cm] (n1) {\textbf{Node 1 (Seed)}\\\footnotesize Cluster \code{:2551}\\\footnotesize HTTP \code{:8080}};
+    \node[nodebox, right=1.6cm of lb, yshift=0.5cm, minimum width=2.9cm] (n2) {\textbf{Node 2 (Seed)}\\\footnotesize Cluster \code{:2552}\\\footnotesize HTTP \code{:8080}};
+    \node[nodebox, right=1.6cm of lb, yshift=-0.9cm, minimum width=2.9cm] (n3) {\textbf{Node 3}\\\footnotesize Cluster \code{:2553}\\\footnotesize HTTP \code{:8080}};
+    \node[nodebox, dashed, right=1.6cm of lb, yshift=-2.3cm, minimum width=2.9cm] (n4) {\textbf{Node 4 (Scale-Out)}\\\footnotesize Cluster \code{:2554}\\\footnotesize Optional profile};
+
+    % DB
+    \coordinate (midn) at ($(n2.east)!0.5!(n3.east)$);
+    \node[dbbox, right=1.8cm of midn] (pg) {\textbf{Relational DB}\\\footnotesize Port \code{:5432}\\\footnotesize Persistent Volume};
+
+    % Private network frame
+    \begin{scope}[on background layer]
+      \node[draw=accentblue!45, dashed, fill=softbg!50, rounded corners=8pt, fit=(lb)(n1)(n2)(n3)(n4)(pg), inner sep=12pt, label={[anchor=north west, font=\footnotesize\bfseries, text=accentblue]north west:Private Bridge Network (\code{parabellum-net})}] {};
+    \end{scope}
+
+    % Links
+    \draw[darrow] (c1.east) -- (lb.west);
+    \draw[darrow] (c2.east) -- (lb.west);
+    \draw[darrow] (c3.east) -- (lb.west);
+
+    \draw[arrow] (lb.east) -- (n1.west);
+    \draw[arrow] (lb.east) -- (n2.west);
+    \draw[arrow] (lb.east) -- (n3.west);
+    \draw[dasharrow] (lb.east) -- (n4.west);
+
+    \draw[darrow, accentteal] (n1.east) to[bend left=35] (n2.east);
+    \draw[darrow, accentteal] (n2.east) to[bend left=35] (n3.east);
+    \draw[dasharrow, accentteal] (n3.east) to[bend left=35] (n4.east);
+
+    \draw[arrow, accentamber] (n1.east) -- (pg.west);
+    \draw[arrow, accentamber] (n2.east) -- (pg.west);
+    \draw[arrow, accentamber] (n3.east) -- (pg.west);
+    \draw[dasharrow, accentamber] (n4.east) -- (pg.west);
+  \end{tikzpicture}%
+  }
+  \caption{Deployment topology showing client ingress, load balancing, symmetric cluster gossip mesh, optional scale-out node, and shared persistence.}
+  \label{fig:deployment}
+\end{figure}
+
+For rapid single-machine development, the exact same server binary supports an embedded multi-node mode that starts two or more cluster nodes in a single process using a local file-backed database without requiring containers.
 
 \subsection{Modelling}\label{modelling}
 
+The domain centers on two primary aggregate entities, each mapped one-to-one onto a sharded single-writer actor:
+
 \begin{itemize}
-  \item which \textbf{domain entities} are there?
-  %
-  \begin{itemize}
-    \item e.g.~\emph{users}, \emph{products}, \emph{orders}, \emph{etc.}
-  \end{itemize}
-  
-  \item how do \emph{domain entities} \textbf{map to} \emph{infrastructural components}?
-  %
-  \begin{itemize}
-    \item e.g.~state of a video game on central server, while inputs/representations on clients
-    \item e.g.~where to store messages in an IM app? for how long?
-  \end{itemize}
-
-  \item which \textbf{domain events} are there?
-  %
-  \begin{itemize}
-    \item e.g.~\emph{user registered}, \emph{product added to cart}, \emph{order placed}, \emph{etc.}
-  \end{itemize}
-  
-  \item which sorts of \textbf{messages} are exchanged?
-  %
-  \begin{itemize}
-    \item e.g.~\emph{commands}, \emph{events}, \emph{queries}, \emph{etc.}
-  \end{itemize}
-
-  \item what information does the \textbf{state} of the system comprehend
-  %
-  \begin{itemize}
-    \item e.g.~\emph{users' data}, \emph{products' data}, \emph{orders' data}, \emph{etc.}
-  \end{itemize}
+  \item \textbf{User Entity} (keyed by normalized \code{username}): Owns the user's salted password hash, sets of confirmed friends, incoming requests, outgoing requests, and a bounded map of recent direct messages indexed by peer username. Because the entity ID is the username itself, account uniqueness is guaranteed structurally by the sharding layer: two concurrent registrations for the same username route to the same single-writer actor, where only the first succeeds.
+  \item \textbf{Match Entity} (keyed by \code{matchId}): Owns the authoritative lifecycle state of a match (\code{Waiting}, \code{Playing}, or \code{Finished}), the resting inter-turn board checkpoint (teams, living soldiers, turn indices, held power-ups, obstacles with accumulated explosion craters, and map power-ups), and transient in-flight projectile physics during an active shot.
 \end{itemize}
 
-\begin{quote}
-Class diagram are welcome here
-\end{quote}
+\cref{fig:domain-model} depicts both aggregates alongside their command, persisted event, and broadcast message boundaries, while \cref{tab:catalog} provides the complete message and event catalog.
+
+\begin{figure}
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[node distance=0.8cm and 1.4cm]
+    \node[box, text width=6.1cm, align=left] (user) {
+      \textbf{\color{accentblue}User Aggregate} \hfill \footnotesize\code{id = username}\\[2pt]
+      \hrulefill\\[3pt]
+      \textbf{State:}\\
+      \footnotesize \code{passwordHash: Option[String]}\\
+      \footnotesize \code{friends, incoming, outgoing: Set[String]}\\
+      \footnotesize \code{messages: Map[Peer, Vector[DM]]} (last 50)\\[3pt]
+      \textbf{Persisted Events:}\\
+      \footnotesize \code{Registered}, \code{FriendRequestSent}, \code{FriendRequestReceived},\\
+      \footnotesize \code{FriendAdded}, \code{FriendRequestRemoved},\\
+      \footnotesize \code{DirectMessageSent}, \code{DirectMessageReceived}\\[3pt]
+      \textbf{PubSub Push (\code{user-events-\{u\}}):}\\
+      \footnotesize \code{FriendsChanged}, \code{DirectMessageEvent}, \code{MatchInviteEvent}
+    };
+
+    \node[box, right=1.2cm of user, text width=6.6cm, align=left] (match) {
+      \textbf{\color{accentteal}Match Aggregate} \hfill \footnotesize\code{id = matchId}\\[2pt]
+      \hrulefill\\[3pt]
+      \textbf{Persisted State:}\\
+      \footnotesize \code{Waiting} $\mid$ \code{Playing(checkpoint, turnNumber)}\\
+      \footnotesize $\mid$ \code{Finished(winner, finalUpdateJson, turnsPlayed)}\\
+      \textbf{Transient Memory State:}\\
+      \footnotesize \code{InFlight(shooter, expr, dir, engine, lastSnapshot)}\\[3pt]
+      \textbf{Persisted Events (Per-Turn):}\\
+      \footnotesize \code{MatchStarted}, \code{TurnCompleted}, \code{MatchFinished}\\[3pt]
+      \textbf{PubSub Push (\code{match-updates-\{id\}}):}\\
+      \footnotesize \code{MatchUpdate(GameSnapshot)}, \code{ChatBroadcast(sender, text)}
+    };
+
+    \coordinate (midagg) at ($(user.south)!0.5!(match.south)$);
+    \node[okbox, below=0.9cm of midagg, text width=13.4cm, align=left] (snap) {
+      \textbf{\color{accentgreen}GameSnapshot (Wire Read Model --- Plain Data, Zero Closures)}\\
+      \footnotesize \code{players: Vector[String]}, \code{soldiers: Set[SoldierSnapshot]}, \code{obstacles: Set[ObstacleSnapshot(shape, holes)]}, \code{powerUps: Set[PowerUpSnapshot]}, \code{projectile: Option[Position]}, \code{turn: TurnSnapshot(soldier, owner, suggestedDir)}, \code{winner: Option[String]}
+    };
+
+    \draw[arrow] (match.south) -- node[right, font=\scriptsize]{Projects every tick / turn} (snap.north -| match.south);
+    \draw[dasharrow] (user.east) -- node[above, font=\scriptsize]{Cross-entity} node[below, font=\scriptsize]{exists / invite} (match.west);
+  \end{tikzpicture}%
+  }
+  \caption{Domain aggregates, persistent states, event journals, and broadcast projections.}
+  \label{fig:domain-model}
+\end{figure}
+
+\begin{table}
+  \centering
+  \caption{Complete wire protocol and internal entity command/event catalog.}\label{tab:catalog}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}l l X@{}}
+    \toprule
+    \textbf{Channel} & \textbf{Message / Endpoint} & \textbf{Purpose \& Payload} \\
+    \midrule
+    REST (Public) & \code{GET /health}, \code{GET /cluster/status} & Node liveness (\code{200}/\code{503}) and membership/unreachability JSON. \\
+    REST (Public) & \code{POST /register}, \code{POST /login} & Account creation and credential verification returning \code{LoginReply(token)}. \\
+    REST (Bearer) & \code{GET /friends} & Returns \code{FriendsSnapshot(friends, incoming, outgoing)}. \\
+    REST (Bearer) & \code{POST /friends/requests/\{u\}[/accept|/decline]} & Orchestrates two-sided friend request state transitions. \\
+    REST (Bearer) & \code{GET|POST /friends/\{u\}/messages} & Reads DM history or sends \code{SendMessagePayload(text)}. \\
+    REST (Bearer) & \code{POST /friends/\{u\}/invite} & Pushes \code{MatchInvitePayload(matchId)} to friend's notification topic. \\
+    REST (Bearer) & \code{GET|POST /matches/\{id\}} & Inspects \code{MatchStatusSnapshot} or starts match (\code{players}, \code{soldiers}). \\
+    WS (\code{/events}) & Server $\to$ Client: \code{UserEvent} & Pushes \code{FriendsChanged}, \code{DirectMessageEvent}, \code{MatchInviteEvent}. \\
+    WS (\code{/play}) & Client $\to$ Server: \code{ClientMessage} & Sends \code{SubmitShot(expression, direction)} or \code{SendChat(text)}. \\
+    WS (\code{/play}) & Server $\to$ Client: \code{ServerMessage} & Sends \code{MatchUpdate(snapshot)}, \code{ChatBroadcast}, or \code{ShotRejected(reason)}. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 \subsection{Interaction}\label{interaction}
 
-\begin{itemize}
-  \item how do components \emph{communicate}? \emph{when}? \emph{what}?
-  \item \emph{which} \textbf{interaction patterns} do they enact?
-\end{itemize}
+Components interact through three distinct communication patterns tailored to latency and reliability needs:
 
-\begin{quote}
-Sequence diagrams are welcome here
-\end{quote}
+\begin{enumerate}
+  \item \textbf{Synchronous Request-Response (Control Plane):} Account registration, authentication, friend management, chat history fetches, and match creation use HTTP REST endpoints mapped onto request-reply (\emph{ask}) exchanges with sharded entities.
+  \item \textbf{Full-Duplex Bidirectional Streaming (Gameplay Plane):} Once a player enters a match, the client upgrades to a WebSocket (\code{/matches/\{id\}/play}). On connection, the gateway registers the socket's bounded outbox actor with the local match PubSub hub and immediately asks the \code{MatchEntity} for its latest snapshot so late joiners and reconnecting players render the battlefield without waiting for the next shot. Incoming frames decode into \code{SubmitShot} (sent via \emph{ask} so refusals immediately return \code{ShotRejected} to the sender alone) or \code{SendChat} (fire-and-forget broadcast to all followers).
+  \item \textbf{Unidirectional Server Push (Social Plane):} Logged-in clients maintain a lightweight WebSocket (\code{/events}) subscribed to their personal \code{user-events-\{username\}} topic for instant friend-request updates, incoming direct messages, and match invitations.
+\end{enumerate}
+
+\cref{fig:sequences} traces both normal gameplay synchronization and end-to-end crash failover recovery.
+
+\begin{figure}
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[font=\scriptsize]
+    % ---- Part A: Normal play ----
+    \node[font=\small\bfseries, text=accentblue] at (5.0, 0.7) {(A) Authenticated Shot Execution \& Real-Time Broadcast};
+
+    \node[box, minimum width=1.8cm] (p1) at (0,0) {Client\\(\emph{anna})};
+    \node[box, minimum width=1.8cm] (gw) at (3.2,0) {Gateway\\(Node 1)};
+    \node[nodebox, minimum width=2.0cm] (me) at (6.8,0) {MatchEntity\\(Node 2)};
+    \node[dbbox, minimum width=1.8cm, minimum height=0.9cm] (db) at (10.2,0) {Journal};
+
+    \draw[dashed, black!45] (p1.south) -- ++(0,-5.3);
+    \draw[dashed, black!45] (gw.south) -- ++(0,-5.3);
+    \draw[dashed, black!45] (me.south) -- ++(0,-5.3);
+    \draw[dashed, black!45] (db.south) -- ++(0,-5.3);
+
+    \draw[arrow] (0,-1.0) -- node[above]{\code{SubmitShot("sin(x)", Pos)}} (3.2,-1.0);
+    \draw[arrow] (3.2,-1.5) -- node[above]{\code{Shoot("anna", ...)}} (6.8,-1.5);
+    \draw[dasharrow] (6.8,-2.0) -- node[above]{\code{CommandResult.Accepted}} (3.2,-2.0);
+    \node[box, fill=white, inner sep=3pt] at (6.8,-2.8) {16\,ms timer ticks\\(in-memory physics)};
+    \draw[arrow, accentteal] (6.8,-3.5) -- node[above]{PubSub: \code{MatchUpdate(snap)}} (3.2,-3.5);
+    \draw[arrow, accentteal] (3.2,-3.9) -- node[above]{WS frame (to all followers)} (0,-3.9);
+    \draw[arrow, accentamber] (6.8,-4.5) -- node[above]{Persist \code{TurnCompleted}} (10.2,-4.5);
+    \draw[arrow, accentteal] (6.8,-5.0) -- node[above]{PubSub: post-turn \code{MatchUpdate}} (0,-5.0);
+
+    % ---- Part B: Crash recovery ----
+    \begin{scope}[yshift=-6.8cm]
+      \node[font=\small\bfseries, text=accentred] at (5.0, 0.7) {(B) Hard Node Crash, Shard Recovery \& Client Reconnection};
+
+      \node[box, minimum width=1.8cm] (cp) at (0,0) {Client\\(WS)};
+      \node[lbbox, minimum width=1.8cm] (clb) at (2.8,0) {Load\\Balancer};
+      \node[dangerbox, minimum width=1.9cm] (cn2) at (5.6,0) {Node 2\\(Host)};
+      \node[nodebox, minimum width=2.0cm] (cn1) at (8.4,0) {Node 1\\(Survivor)};
+      \node[dbbox, minimum width=1.6cm, minimum height=0.9cm] (cdb) at (11.0,0) {Journal};
+
+      \draw[dashed, black!45] (cp.south) -- ++(0,-5.3);
+      \draw[dashed, black!45] (clb.south) -- ++(0,-5.3);
+      \draw[dashed, accentred!70] (cn2.south) -- ++(0,-1.5);
+      \draw[dashed, black!45] (cn1.south) -- ++(0,-5.3);
+      \draw[dashed, black!45] (cdb.south) -- ++(0,-5.3);
+
+      \node[dangerbox, inner sep=3pt] at (5.6,-1.4) {\textbf{CRASH (kill)}};
+      \draw[arrow, accentred] (8.4,-2.1) -- node[above]{Unreachable $\to$ SBR Down} (5.6,-2.1);
+      \draw[arrow] (0,-2.6) -- node[above]{Auto-reconnect WS (1.5\,s)} (2.8,-2.6);
+      \draw[arrow] (2.8,-3.0) -- node[above]{Route to healthy Node 1} (8.4,-3.0);
+      \draw[arrow, accentamber] (8.4,-3.6) -- node[above]{Replay journal + snapshot} (11.0,-3.6);
+      \draw[dasharrow, accentamber] (11.0,-4.1) -- node[above]{\code{Playing(Turn 2)}} (8.4,-4.1);
+      \draw[arrow, accentteal] (8.4,-4.8) -- node[above]{Initial \code{MatchUpdate(Turn 2)} $\to$ resume play} (0,-4.8);
+    \end{scope}
+  \end{tikzpicture}%
+  }
+  \caption{Interaction sequence diagrams for (A) authoritative turn execution and (B) crash recovery with client reconnection.}
+  \label{fig:sequences}
+\end{figure}
 
 \subsection{Behaviour}\label{behaviour}
 
-\begin{itemize}
-  \item how does \emph{each} component \textbf{behave} individually (e.g.~in \emph{response} to \emph{events} or messages)?
-  \begin{itemize}
-    \item some components may be \emph{stateful}, others \emph{stateless}
-  \end{itemize}
+System components divide cleanly into \emph{stateless} and \emph{stateful} actors:
 
-  \item which components are in charge of updating the \textbf{state} of the system? \emph{when}? \emph{how}?
+\begin{itemize}
+  \item \textbf{Stateless Components:} The reverse proxy, the HTTP/WebSocket Gateway routes, the JWT verifier, and the password hasher retain no durable domain state; any node can serve any request identically.
+  \item \textbf{Stateful \code{MatchEntity}:} Operates as a strict finite-state machine (\cref{fig:states}(A)). In \code{Waiting}, it accepts only \code{Start} (after validating 2--4 distinct players and 1--10 soldiers) and rejects shots. Upon persisting \code{MatchStarted}, it transitions to \code{Playing(checkpoint, turnNumber)} and broadcasts the initial snapshot. In \code{Playing}, a valid \code{Shoot} command from the current turn's owner instantiates a transient \code{InFlight} simulation engine and starts a 16\,ms periodic timer. Each tick advances the pure \code{MatchEngine} and publishes a \code{MatchUpdate} only when the visual snapshot changes. When the projectile lands without eliminating all opponents, the timer stops, \code{TurnCompleted} is persisted with the post-turn \code{MatchCheckpoint}, and the entity returns to resting \code{Playing}. When one team remains, \code{MatchFinished} is persisted and the entity enters terminal \code{Finished}, serving read-only snapshots and in-game chat while rejecting further shots.
+  \item \textbf{Stateful \code{UserEntity}:} Validates registration uniqueness, rejects self-friend requests or duplicates, enforces friendship before allowing direct messages or match invitations, and publishes real-time \code{UserEvent} notifications upon state mutations.
 \end{itemize}
 
-\begin{quote}
-State diagrams are welcome here
-\end{quote}
+\begin{figure}
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[node distance=1.3cm and 2.0cm, font=\scriptsize]
+    % ---- Part A: MatchEntity FSM ----
+    \node[font=\small\bfseries, text=accentblue] at (5.2, 2.2) {(A) MatchEntity Lifecycle State Machine};
+
+    \node[state] (wait) at (0,0) {Waiting};
+    \node[state, fill=accentteal!10, draw=accentteal] (rest) at (4.4,0) {Playing\\(Resting)};
+    \node[state, fill=accentamber!12, draw=accentamber] (fly) at (4.4,-2.5) {Playing\\(In-Flight 16\,ms)};
+    \node[state, fill=accentgreen!12, draw=accentgreen] (fin) at (9.6,0) {Finished};
+
+    \draw[arrow] (wait) -- node[above, align=center]{\code{Start} (valid)\\persist \code{MatchStarted}} (rest);
+    \draw[arrow] (rest.south west) to[bend right=25] node[left, align=right]{\code{Shoot} (turn owner,\\valid expr)} (fly.north west);
+    \draw[arrow] (fly.north east) to[bend right=25] node[right, align=left]{Projectile lands\\persist \code{TurnCompleted}} (rest.south east);
+    \draw[arrow] (fly.east) -| node[below, pos=0.25, align=center]{1 team left\\persist \code{MatchFinished}} (fin.south);
+    \draw[arrow] (fly) edge[loop below] node{\code{Tick} (16\,ms): advance \& broadcast} (fly);
+    \draw[arrow] (rest) edge[loop above] node{\code{GetSnapshot} / \code{Say} / refuse invalid \code{Shoot}} (rest);
+    \draw[arrow] (fin) edge[loop above] node{\code{GetSnapshot} / \code{Say} / refuse \code{Shoot}} (fin);
+
+    % ---- Part B: Partition & SBR ----
+    \begin{scope}[yshift=-5.8cm]
+      \node[font=\small\bfseries, text=accentred] at (5.2, 1.8) {(B) Cluster Membership \& \code{keep-majority} Split-Brain Resolution};
+
+      \node[okbox, minimum width=2.8cm] (healthy) at (0,0) {\textbf{3-Node Quorum}\\\{N1, N2, N3\} Up};
+      \node[lbbox, minimum width=3.2cm] (part) at (4.8,0) {\textbf{Network Partition}\\Unreachable detected\\Wait \code{stable-after = 7s}};
+      \node[okbox, minimum width=3.4cm] (maj) at (10.0,0.9) {\textbf{Majority \{N1, N2\}}\\Downs N3; keeps Up\\Recovers N3's shards};
+      \node[dangerbox, minimum width=3.4cm] (min) at (10.0,-1.0) {\textbf{Minority \{N3\}}\\Self-downs \& exits JVM\\LB stops routing (503)};
+
+      \draw[arrow] (healthy) -- node[above]{Link cut} (part);
+      \draw[arrow, accentgreen] (part.east) -- node[above, sloped]{2 of 3 ($>50\%$)} (maj.west);
+      \draw[arrow, accentred] (part.east) -- node[below, sloped]{1 of 3 ($<50\%$)} (min.west);
+    \end{scope}
+  \end{tikzpicture}%
+  }
+  \caption{State machine diagrams for (A) \code{MatchEntity} turn execution and (B) cluster split-brain resolution.}
+  \label{fig:states}
+\end{figure}
 
 \subsection{Data and Consistency Issues}\label{data-and-consistency-issues}
 
+\subsubsection{Per-Turn Event Sourcing vs.\ Per-Tick Persistence}
+
+A central data-modeling decision is the persistence granularity of \code{MatchEntity}. Persisting every 16\,ms physics frame would generate $\sim$60 synchronous database writes per second per active match, turning the shared journal into a severe scalability bottleneck. Conversely, persisting only initial commands and replaying physics from scratch would fail when map generation or the \emph{Random} power-up introduces non-determinism.
+
+Distributed Parabellum resolves this tension via \textbf{per-turn event sourcing with plain-data checkpoints} (\cref{fig:eventsourcing}). Only resting inter-turn states are journaled (\code{MatchStarted}, \code{TurnCompleted}, \code{MatchFinished}), carrying a closure-free \code{MatchCheckpoint} capturing exact obstacle craters, soldier coordinates, held power-ups, and team/soldier turn indices. Every 10 persisted events, a retention policy compacts state into a relational snapshot (retaining the latest 2 snapshots), bounding recovery replay time even in long multi-soldier matches.
+
+\begin{figure}
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[font=\scriptsize]
+    % Timeline axis
+    \draw[arrow, line width=1pt] (0,0) -- (14.4,0) node[right]{Time};
+
+    % Events
+    \node[okbox, minimum width=2.2cm] (e0) at (1.3, 1.3) {\textbf{Event \#1}\\\code{MatchStarted}\\(Initial CP)};
+    \node[box, minimum width=2.2cm, fill=white] (f1) at (4.2, -1.2) {In-flight ticks\\16\,ms in RAM\\(no DB writes)};
+    \node[okbox, minimum width=2.2cm] (e1) at (6.7, 1.3) {\textbf{Event \#2}\\\code{TurnCompleted}\\(Turn 2 CP)};
+    \node[dangerbox, minimum width=2.0cm] (cr) at (9.4, -1.2) {\textbf{Host Crash}\\mid-flight Turn 2\\RAM lost};
+    \node[nodebox, minimum width=2.5cm] (rec) at (12.4, 1.3) {\textbf{Recovery (Node B)}\\Replay \#1--\#2\\Exact Turn 2 CP};
+
+    % Connectors
+    \draw[arrow, accentgreen] (1.3, 0) -- (e0.south);
+    \draw[dasharrow] (4.2, 0) -- (f1.north);
+    \draw[arrow, accentgreen] (6.7, 0) -- (e1.south);
+    \draw[arrow, accentred] (9.4, 0) -- (cr.north);
+    \draw[arrow, accentteal] (12.4, 0) -- (rec.south);
+
+    % Snapshot bracket
+    \draw[decorate, decoration={brace, amplitude=5pt}, draw=accentamber, line width=0.9pt] (0.3, 2.25) -- (7.8, 2.25);
+    \node[font=\scriptsize\bfseries, text=accentamber] at (4.05, 2.75) {Periodic state snapshot every 10 events (keeps last 2)};
+
+    % Turn annotations
+    \node[below, font=\scriptsize\bfseries] at (1.3,-0.15) {$t_0$};
+    \node[below, font=\scriptsize\bfseries] at (6.7,-0.15) {$t_1$};
+    \node[below, font=\scriptsize\bfseries, text=accentred] at (9.4,-0.15) {$t_{\text{crash}}$};
+    \node[below, font=\scriptsize\bfseries, text=accentteal] at (12.4,-0.15) {$t_{\text{rec}}$};
+  \end{tikzpicture}%
+  }
+  \caption{Per-turn event-sourcing timeline showing in-memory physics ticks, durable turn commits, and deterministic crash recovery.}
+  \label{fig:eventsourcing}
+\end{figure}
+
+If a node crashes mid-flight during Turn~2 before the projectile lands, the transient \code{InFlight} state is discarded and the entity cleanly recovers at the exact start of Turn~2 so the active player can re-fire without corrupting game state.
+
+\subsubsection{Consistency Trade-Offs: CAP and PACELC Analysis}
+
+Within any single \code{MatchEntity} or \code{UserEntity}, Cluster Sharding enforces a \textbf{single-writer linearizable model}: all commands for a given ID are ordered sequentially by one authoritative actor, and every durable transition is persisted to the relational journal before acknowledging completion or advancing state.
+
+Under a network partition, however, the CAP theorem forces a choice between Availability and Consistency. If a 3-node cluster splits into $\{N_1, N_2\}$ and $\{N_3\}$ and both halves continued instantiating sharded entities independently, two active instances of the same \code{MatchEntity} could accept conflicting shots and append interleaved events with colliding sequence numbers to the shared journal---corrupting event-sourced state permanently. Distributed Parabellum therefore explicitly selects \textbf{CP (Consistency over Availability) under partitions} (and \textbf{PC/EC} in PACELC terms for authoritative writes):
+
 \begin{itemize}
-  \item Is there any data that needs to be stored?
-  %
-  \begin{itemize}
-    \item \emph{what} data? \emph{where}? \emph{why}?
-  \end{itemize}
-  
-  \item how should \emph{persistent data} be \textbf{stored}?
-  %
-  \begin{itemize}
-    \item e.g.~relations, documents, key-value, graph, etc.
-    \item why?
-  \end{itemize}
-  
-  \item Which components perform queries on the database?
-  %
-  \begin{itemize}
-    \item \emph{when}? \emph{which} queries? \emph{why}?
-    \item concurrent read? concurrent write? why?
-  \end{itemize}
-  
-  \item Is there any data that needs to be shared between components?
-  %
-  \begin{itemize}
-    \item \emph{why}? \emph{what} data?
-  \end{itemize}
+  \item \textbf{During Partition (P $\to$ C):} A quorum-based Split-Brain Resolver (\code{keep-majority}) evaluates cluster reachability after a stabilization window (\code{stable-after = 7s}). The strict majority partition ($\{N_1, N_2\}$) downs the unreachable minority and recovers its shards from the journal. Simultaneously, the isolated minority ($\{N_3\}$) detects that it holds fewer than half of the cluster members, transitions itself to \code{Down}, begins reporting \code{503 Service Unavailable} on \code{/health}, and shuts down its process cleanly. Single-writer consistency is thus preserved at the cost of denying service on the minority side until the partition heals.
+  \item \textbf{Cross-Entity Social Operations (Eventual Consistency):} Friendships and direct messages span two distinct \code{UserEntity} actors (sender and receiver) located on potentially different nodes. Rather than introducing heavy two-phase commit locks across shards, the account service updates the initiating entity first and asynchronously propagates the counterpart event (\code{ReceiveFriendRequest}, \code{ConfirmFriend}, \code{ReceiveDirectMessage}) to the peer entity, yielding high throughput and partition-resilient per-user isolation with brief eventual convergence between the two actors.
 \end{itemize}
 
 \subsection{Fault-Tolerance}\label{fault-tolerance}
 
-\begin{itemize}
-  \item Is there any form of data \textbf{replication} / federation / sharing?
-  %
-  \begin{itemize}
-    \item \emph{why}? \emph{how} does it work?
-  \end{itemize}
-  
-  \item Is there any \textbf{heart-beating}, \textbf{timeout}, \textbf{retry mechanism}?
-  %
-  \begin{itemize}
-    \item \emph{why}? \emph{among} which components? \emph{how} does it work?
-  \end{itemize}
-  
-  \item Is there any form of \textbf{error handling}?
-  %
-  \begin{itemize}
-    \item \emph{what} happens when a component fails? \emph{why}? \emph{how}?
-  \end{itemize}
-\end{itemize}
+Fault tolerance spans four coordinated mechanisms:
+
+\begin{enumerate}
+  \item \textbf{Adaptive Failure Detection:} Cluster nodes continuously exchange gossip heartbeats evaluated by a Phi Accrual Failure Detector, which computes a continuous suspicion level $\varphi$ rather than a brittle fixed timeout, adapting smoothly to transient network jitter before declaring a peer unreachable.
+  \item \textbf{Automatic Shard Recovery:} Because entity remembrance (\code{remember-entities = on}) is persisted in the shared event store, when a node crashes or is downed by the Split-Brain Resolver, the Shard Coordinator automatically reassigns its shards to surviving nodes and restarts active \code{MatchEntity} and \code{UserEntity} actors, which replay their journals to the exact last persisted turn.
+  \item \textbf{Database Startup Retry:} On cold boot, nodes retry relational schema initialization up to six times with 2-second backoff so concurrent container startup never fails while PostgreSQL finishes initializing.
+  \item \textbf{Connection Keep-Alive and Client Auto-Reconnect:} Server WebSockets emit periodic protocol-level \code{ping} frames every 20 seconds (with a 5-minute idle timeout) to keep NAT/proxy connections open. When a node crash severs a client's socket, the client enters an automatic reconnection loop (every 1.5\,s for active matches, 2.0\,s for social events), re-establishes the stream via the load balancer to a surviving node, and immediately receives a full \code{GameSnapshot} to repaint the battlefield.
+\end{enumerate}
 
 \subsection{Availability}\label{availability}
 
-\begin{itemize}
-  \item Is there any \textbf{caching} mechanism?
-  %
-  \begin{itemize}
-    \item \emph{where}? \emph{why}?
-  \end{itemize}
-  
-  \item Is there any form of \textbf{load balancing}?
-  %
-  \begin{itemize}
-    \item \emph{where}? \emph{why}?
-  \end{itemize}
+High availability across healthy nodes is achieved through:
 
-  \item In case of \textbf{network partitioning}, how does the system behave?
-  %
-  \begin{itemize}
-    \item \emph{why}? \emph{how}?
-  \end{itemize}
+\begin{itemize}
+  \item \textbf{Health-Aware Load Balancing:} The reverse proxy dynamically resolves the shared service alias (\code{parabellum-node}) every 2 seconds and forwards traffic across all cluster nodes. If a node crashes, times out (2\,s connect timeout), or returns \code{502}/\code{503}/\code{504} (including when downed by SBR), the proxy immediately fails over the request to another upstream node (up to 3 tries) and temporarily marks the failed node out of rotation for 3 seconds.
+  \item \textbf{Bounded Outbox Backpressure:} Each WebSocket connection is fed by a 64-message actor outbox configured with a drop-head overflow policy. Because every \code{MatchUpdate} carries a \emph{complete} snapshot rather than an incremental delta, dropping older frames for a slow client prevents memory exhaustion without causing state desynchronization.
+  \item \textbf{Zero-Downtime Scale-Out:} New nodes join the cluster via gossip seeds and register under the same DNS alias; the Shard Coordinator rebalances shards incrementally while the reverse proxy automatically begins routing client traffic to the new member.
 \end{itemize}
 
 \subsection{Security}\label{security}
 
+Security enforces authentication, authorization, and credential confidentiality across all cluster boundaries:
+
 \begin{itemize}
-  \item Is there any form of \textbf{authentication}?
-  %
-  \begin{itemize}
-    \item \emph{where}? \emph{why}?
-  \end{itemize}
-
-  \item Is there any form of \textbf{authorization}?
-  %
-  \begin{itemize}
-    \item which sort of \emph{access control}?
-    \item which sorts of users / \emph{roles}? which \emph{access rights}?
-  \end{itemize}
-
-  \item Are \textbf{cryptographic schemas} being used?
-  %
-  \begin{itemize}
-    \item e.g.~token verification,
-    \item e.g.~data encryption, etc.
-  \end{itemize}
+  \item \textbf{Password Storage:} Plaintext passwords are never logged, transmitted internally between cluster nodes, or stored in the event journal. Each password is derived using PBKDF2-HMAC-SHA256 (256-bit output, 600,000 iterations, unique 16-byte cryptographically random salt per account) and verified using constant-time byte-array comparison to prevent timing side-channel attacks. Login failures return a uniform message (\code{"wrong username or password"}) to prevent account enumeration.
+  \item \textbf{Stateless Cross-Node Authentication:} Successful logins issue a signed HMAC-SHA256 JSON Web Token (JWT) encoding the normalized username (\code{sub}), issuance timestamp, and 12-hour expiration. Because all nodes share the signing secret via configuration, any node can verify tokens locally in constant time without database lookups.
+  \item \textbf{Server-Authoritative Authorization:} Every protected REST endpoint validates the \code{Authorization: Bearer <token>} header; WebSocket endpoints validate the \code{token} query parameter prior to protocol upgrade. Crucially, commands dispatched to \code{MatchEntity} (\code{Shoot}, \code{Say}) and \code{UserEntity} always stamp the \emph{token-verified} username rather than trusting client-supplied payload fields. Additionally, match creators may only start matches in which they themselves participate (\code{403 Forbidden} otherwise).
 \end{itemize}
 
+% ==============================================================================
 \section{Implementation}\label{implementation}
 
-Please report here all the implementation (technology-dependent) choices you made while implementing your design.
+This section maps the technology-agnostic design of \cref{design} onto concrete libraries, frameworks, and configuration parameters in the \code{Parabellum-Light} codebase, accompanied by Architecture Decision Records (\cref{tab:adrs}) and small focused excerpts illustrating key mechanisms.
 
-\begin{quote}
-  If you run out of time for this project, you may consider leaving some aspect unimplemented, 
-  and simply discuss how you would have implemented them.
-  %
-  In this case, better would be to discuss unimplemented features in \cref{future-works}.
-\end{quote}
+\subsection{Modular Codebase Architecture}
+
+The project is built with \textbf{Scala~3.8.4} and \textbf{sbt~2.0.2} as a three-module workspace (\code{core}, \code{client}, \code{server}) totaling 4,997 main lines of Scala (3,403 non-blank, non-comment code lines) plus 1,877 lines of automated tests:
 
 \begin{itemize}
-  \item which \textbf{network protocols} to use?
-  %
-  \begin{itemize}
-    \item e.g.~UDP, TCP, HTTP, WebSockets, gRPC, XMPP, AMQP, MQTT, etc.
-  \end{itemize}
-  
-  \item how should \emph{in-transit data} be \textbf{represented}?
-  %
-  \begin{itemize}
-    \item e.g.~JSON, XML, YAML, Protocol Buffers, etc.
-  \end{itemize}
-  
-  \item how should \emph{databases} be \textbf{queried}?
-  %
-  \begin{itemize}
-    \item e.g.~SQL, NoSQL, etc.
-  \end{itemize}
-  
-  \item how should components be \emph{authenticated}?
-  %
-  \begin{itemize}
-    \item e.g.~OAuth, JWT, etc.
-  \end{itemize}
-
-  \item how should components be \emph{authorized}?
-  %
-  \begin{itemize}
-    \item e.g.~RBAC, ABAC, etc.
-  \end{itemize}
+  \item \code{core} (32 main files): Houses the pure game rules (\code{GameState}, \code{TeamManager}, \code{MatchEngine}, \code{CollisionDetector}, \code{MapGenerator}, \code{PrologMapChecker} powered by \code{tuprolog 3.3.0}, \code{FunctionParser} powered by \code{fastparse 3.1.1}), the plain-data \code{GameSnapshot}, and the unified JSON wire \code{Protocol} (powered by \code{upickle 4.4.2}). It has zero UI or networking dependencies.
+  \item \code{client} (19 main files): Implements the ScalaFX~20 / OpenJFX~21 desktop interface (\code{MainGUI}, \code{MenuView}, \code{OnlineView}, \code{GameView}, \code{ControlPanelView}, \code{EndGameView}, \code{UiTheme}) and reactive session adapters (\code{GameSession}, \code{LocalSession}, \code{RemoteSession} using \code{java.net.http.HttpClient} and \code{WebSocket}).
+  \item \code{server} (7 cohesive main files): Implements the headless Apache Pekko backend: \code{ServerMain.scala}, \code{ClusterNode.scala}, \code{Auth.scala}, \code{UpdatesHub.scala}, \code{MatchEntity.scala}, \code{UserEntity.scala}, and \code{Gateway.scala}. Consolidating the server into seven well-scoped modules keeps the distributed architecture concise, readable, and free of boilerplate.
 \end{itemize}
 
-\subsection{Technological details}\label{technological-details}
+\subsection{Architecture Decision Records}
 
-\begin{itemize}
-  \item any particular \emph{framework} / \emph{technology} being exploited goes here
-\end{itemize}
+\cref{tab:adrs} summarizes the major technological and architectural decisions made during implementation, along with the alternatives evaluated and trade-offs accepted.
 
+\begin{table}
+  \centering
+  \caption{Summary of key Architecture Decision Records (ADRs).}\label{tab:adrs}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}l p{2.7cm} X X@{}}
+    \toprule
+    \textbf{ADR} & \textbf{Decision} & \textbf{Alternatives Considered} & \textbf{Consequences \& Trade-Offs} \\
+    \midrule
+    \code{ADR-01} & Apache Pekko Cluster Sharding + EventSourcedBehavior & Spring Boot + Redis locks; custom Raft over gRPC. & Single-writer locality, automatic shard rebalancing, and built-in event sourcing out of the box; adds JVM/Artery cluster tuning overhead. \\
+    \addlinespace[3pt]
+    \code{ADR-02} & Per-turn event sourcing with plain-data \code{MatchCheckpoint} & Per-tick (60\,Hz) journal writes; pure command replay. & Eliminates DB write storms and preserves determinism across random map/power-up effects; mid-flight crash rolls back only the unfinished shot. \\
+    \addlinespace[3pt]
+    \code{ADR-03} & \code{keep-majority} Split-Brain Resolver (CP over AP) & Static quorum; keep-oldest; manual downing. & Strictly prevents divergent split-brain entities in odd-sized clusters; sacrifices availability on isolated minority partitions. \\
+    \addlinespace[3pt]
+    \code{ADR-04} & Full \code{GameSnapshot} JSON over WebSocket + \code{dropHead} outbox & Binary delta patches with client-side sequence numbers. & Makes late-joining, crash reconnection, and slow-client frame dropping trivial and bug-free; modest per-frame JSON payload overhead. \\
+    \addlinespace[3pt]
+    \code{ADR-05} & Jackson CBOR for internal cluster/journal; uPickle JSON for external wire & Java serialization; Protobuf everywhere. & Disables insecure Java serialization (\code{allow-java-serialization = off}) while keeping human-readable REST/WS debugging via uPickle. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Focused Implementation Excerpts}
+
+\subsubsection{Wire Protocol and Shared Validation (\code{core})}
+
+All client-server JSON messages, social payloads, cluster status DTOs, and validation rules live in \code{core/src/main/scala/protocol/Protocol.scala}. Scala~3's \code{derives ReadWriter} generates compile-time uPickle JSON codecs without runtime reflection, tagging sum-type variants with a \code{\$type} discriminator:
+
+\begin{lstlisting}[language=Scala3, caption={Concise ADT wire protocol in \code{core/.../protocol/Protocol.scala}.}]
+sealed trait ClientMessage derives ReadWriter
+case class SubmitShot(expression: String, direction: Direction)
+    extends ClientMessage derives ReadWriter
+case class SendChat(text: String) extends ClientMessage derives ReadWriter
+
+sealed trait ServerMessage derives ReadWriter
+case class MatchUpdate(snapshot: GameSnapshot) extends ServerMessage derives ReadWriter
+case class ChatBroadcast(sender: String, text: String) extends ServerMessage derives ReadWriter
+case class ShotRejected(reason: String) extends ServerMessage derives ReadWriter
+\end{lstlisting}
+
+\subsubsection{Per-Turn Event-Sourced Match Entity (\code{server})}
+
+In \code{server/src/main/scala/MatchEntity.scala}, each match runs as a sharded \code{EventSourcedBehavior[Command, Event, State]} bound to \code{EntityTypeKey[Command]("Match")}. Notice how the 16\,ms \code{Tick} loop executes physics purely in memory and persists only when the projectile finishes its flight (either ending the match or completing a turn), paired with automatic snapshotting every 10 events:
+
+\begin{lstlisting}[language=Scala3, caption={Per-turn persistence boundary inside \code{MatchEntity.scala}.}]
+case Some(active) =>
+  val advanced = active.engine.advance(StepMillis)
+  val snap = advanced.snapshot
+  advanced.winner match
+    case Some(winner) =>
+      val finalJson = Protocol.encode(MatchUpdate(snap))
+      flight = None; timers.cancel(Tick)
+      Effect.persist(MatchFinished(active.shooter, active.expression,
+          active.direction, winner, finalJson))
+        .thenRun((_: State) => if snap != active.published then publish(finalJson))
+    case None if advanced.state.projectile.isEmpty && advanced.requestedShot.isEmpty =>
+      val nextCp = MatchCheckpoint.from(advanced.state)
+      flight = None; timers.cancel(Tick)
+      Effect.persist(TurnCompleted(active.shooter, active.expression,
+          active.direction, nextCp))
+        .thenRun((_: State) => if snap != active.published then publishUpdate(snap))
+    case None =>
+      if snap != active.published then publishUpdate(snap)
+      flight = Some(active.copy(engine = advanced, published = snap))
+      Effect.none
+\end{lstlisting}
+
+Because \code{GameState} contains functional closures inside \code{Player.impactEffect} and \code{Projectile}, \code{MatchCheckpoint} converts resting board geometry (circular/polygonal obstacles with explosion craters, power-ups, soldiers, facing directions, held power-ups, and team turn indices) into plain CBOR-serializable case classes before writing to the JDBC journal.
+
+\subsubsection{HTTP/WebSocket Gateway and Non-Blocking Auth (\code{server})}
+
+\code{Gateway.scala} exposes Pekko HTTP~1.4.0 routes delegating to abstract \code{MatchService} and \code{AccountService} traits (enabling isolated route testing without booting a cluster). \code{ShardedAccounts} runs PBKDF2 hashing on Pekko's dedicated blocking dispatcher (\code{DispatcherSelector.blocking()}) so actor threads stay responsive. WebSocket endpoints materialize a coupled \code{ActorSource} outbox (\code{OutboxSize = 64}, \code{OverflowStrategy.dropHead}), register with the node's \code{UpdatesHub}, and automatically clean up on socket termination:
+
+\begin{lstlisting}[language=Scala3, caption={Shared WebSocket lifecycle helper in \code{Gateway.scala}.}]
+private def wsFlow(
+    onConnect: ActorRef[String] => Unit,
+    onDisconnect: ActorRef[String] => Unit,
+    incomingFor: ActorRef[String] => Sink[Message, Any]
+)(using system: ClassicActorSystemProvider): Flow[Message, Message, Any] =
+  given ExecutionContext = system.classicSystem.dispatcher
+  val (outbox, outgoing) = ActorSource
+    .actorRef[String](PartialFunction.empty, PartialFunction.empty,
+      OutboxSize, OverflowStrategy.dropHead)
+    .preMaterialize()
+  onConnect(outbox)
+  Flow.fromSinkAndSourceCoupled(incomingFor(outbox),
+      outgoing.map(json => TextMessage(json): Message))
+    .watchTermination() { (_, done) =>
+      done.onComplete(_ => onDisconnect(outbox))
+      NotUsed
+    }
+\end{lstlisting}
+
+\subsubsection{Cluster Sharding, Split-Brain Resolver, and JDBC Persistence Configuration}
+
+\code{server/src/main/resources/application.conf} configures Artery TCP remoting, CBOR serialization, sharding with event-sourced entity remembrance (avoiding native LMDB JNI incompatibilities on Alpine Linux containers), Split-Brain Resolver, and environment-overridable Slick JDBC persistence:
+
+\begin{lstlisting}[language=HOCON, caption={Core cluster, SBR, and sharding configuration in \code{application.conf}.}]
+pekko.cluster {
+  downing-provider-class = "org.apache.pekko.cluster.sbr.SplitBrainResolverProvider"
+  split-brain-resolver {
+    active-strategy = keep-majority
+    stable-after = 7s
+    stable-after = ${?SBR_STABLE_AFTER}
+  }
+  sharding {
+    number-of-shards = 60
+    remember-entities = on
+    remember-entities-store = "eventsourced"
+    distributed-data.durable.keys = []
+  }
+}
+\end{lstlisting}
+
+In container mode (\code{--single} or when \code{CLUSTER\_PORT} is set), \code{ServerMain} also activates \code{pekko.coordinated-shutdown.exit-jvm = on} so a node downed by the Split-Brain Resolver exits its JVM cleanly instead of lingering as an orphaned zombie process.
+
+\subsection{Technological Details}\label{technological-details}
+
+\cref{tab:techstack} consolidates the complete technology stack and exact dependency versions used in the build.
+
+\begin{table}
+  \centering
+  \caption{Complete technology stack and dependency versions.}\label{tab:techstack}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}l l X@{}}
+    \toprule
+    \textbf{Layer} & \textbf{Technology / Library} & \textbf{Role in Distributed Parabellum} \\
+    \midrule
+    Language & Scala~3.8.4, sbt~2.0.2, JDK~21 & Strongly typed functional/OOP core, Scala~3 enums \& derivation, fat-JAR assembly (\code{sbt-assembly 2.4.2}). \\
+    Cluster & Apache Pekko~1.7.0 (Typed, Cluster, Sharding, PubSub) & Actor-model concurrency, Artery TCP remoting, location-transparent sharding, gossip membership, SBR, distributed topics. \\
+    Persistence & Pekko Persistence JDBC~1.3.0, PostgreSQL~16, H2~2.2.224 & Append-only Slick JDBC event journal and snapshot store (PostgreSQL in Docker; H2 file/in-memory in dev/tests). \\
+    Serialization & Pekko Jackson CBOR~1.7.0, uPickle~4.4.2 & Binary CBOR for cluster/journal events; concise JSON codecs for external REST and WebSocket messages. \\
+    Gateway & Pekko HTTP~1.4.0, Pekko Streams~1.7.0, Nginx~1.27 & Non-blocking HTTP/WebSocket server routes; dynamic DNS-aware reverse proxy load balancing with passive failover. \\
+    Security & \code{java-jwt 4.4.0}, JCA \code{PBKDF2WithHmacSHA256} & Stateless HMAC-SHA256 JWT tokens (12\,h lifetime) and salted 600k-iteration password hashing. \\
+    Game Engine & \code{fastparse 3.1.1}, \code{tuprolog 3.3.0} & Mathematical trajectory expression parser and Prolog-backed non-overlapping map generation checker. \\
+    Desktop UI & ScalaFX~20.0.0-R31, OpenJFX~21.0.1 & Cross-platform GUI views, neon theme, animation loop for local play, \code{Platform.runLater} thread marshaling. \\
+    Testing & ScalaTest~3.2.20, Pekko Actor/Persistence/HTTP TestKits & Unit, in-memory event-sourcing, WebSocket route, and 3-node live cluster failover suites. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==============================================================================
 \section{Validation}\label{validation}
+
+Validation combines an automated regression suite of \textbf{133 tests across 19 suites} (run via \code{sbt test}) with reproducible live manual acceptance demonstrations executed against the multi-container Docker Compose cluster.
 
 \subsection{Automatic Testing}\label{automatic-testing}
 
-\begin{itemize}
-  \item how were individual components \textbf{\emph{unit}-test}ed?
-  
-  \item how was communication, interaction, and/or integration among components tested?
-  
-  \item how to \textbf{\emph{end-to-end}-test} the system?
-  %
-  \begin{itemize}
-    \item e.g.~production vs.~test environment
-  \end{itemize}
+Automated tests are organized into three layers mirroring the project modules and executed with forked JVMs (\code{Test / fork := true}) to guarantee clean actor-system teardown:
 
-  \item for each test specify:
-  %
-  \begin{itemize}
-    \item rationale of individual tests
-    \item how were the test automated
-    \item how to run them
-    \item which requirement they are testing, if any
-  \end{itemize}
-\end{itemize}
+\begin{enumerate}
+  \item \textbf{Core Domain \& Protocol Unit Tests (12 suites, 87 tests):} Verify mathematical parsing (\code{ParserSpec}), collision detection and power-up effects (\code{CollisionSpec}), geometric difference shapes (\code{ShapeSpec}), Prolog-checked map \& multi-player pie-sector spawning (\code{MapGeneratorTest}, \code{MultiPlayerSpawnTest}, \code{PieSectorsSpec}), team turn rotation (\code{TeamManagerSpec}), headless simulation (\code{MatchEngineSpec}), plain-data serialization (\code{GameSnapshotSpec}), and JSON wire codecs \& validation rules (\code{ProtocolSpec}).
+  \item \textbf{Client Session Tests (1 suite, 12 tests):} \code{RemoteSessionSpec} injects a stubbed \code{Transport} and \code{RecordingView} to test snapshot rendering, victory termination, error handling, in-game chat framing, player-list normalization, and automatic reconnection triggers (verifying reconnection fires only during active matches and never after victory or explicit \code{close()}).
+  \item \textbf{Server Actor, Route \& Multi-Node Cluster Tests (6 suites, 34 tests):}
+    \begin{itemize}
+      \item \code{AuthSpec} (2 tests): Validates PBKDF2 salting, iteration portability, malformed hash rejection, JWT verification, expiry, tampering, and cross-secret rejection.
+      \item \code{UpdatesHubSpec} (5 tests): Verifies Distributed PubSub topic isolation, follower counting, topic cleanup when the last subscriber leaves, and re-subscription.
+      \item \code{UserEntitySpec} (5 tests): Uses \code{EventSourcedBehaviorTestKit} with real Jackson CBOR serialization verification to test registration uniqueness, friend requests, mutual acceptance, declines, and state recovery across restarts.
+      \item \code{MatchEntitySpec} (15 tests): Uses \code{EventSourcedBehaviorTestKit} with real timers and CBOR checks to verify validation, turn enforcement, projectile flight, turn handoff, victory, exact post-turn crash recovery on a second node, finished-match recovery, and \code{MatchCheckpoint} crater/power-up round-trips.
+      \item \code{GatewaySpec} (6 tests): Uses \code{ScalatestRouteTest} and \code{WSProbe} to test every REST endpoint, \code{/health} 503 behavior when downed, WebSocket snapshot streaming, shot refusals, in-game chat broadcast, follower cleanup, friend workflows, real-time \code{/events} pushes, and \code{CLUSTER\_SEEDS} parsing.
+      \item \code{ClusterFailoverSpec} (1 comprehensive end-to-end cluster test): Boots a \textbf{real 3-node Pekko Cluster} on local TCP ports \code{12551}--\code{12553} backed by a shared in-memory H2 JDBC journal with \code{keep-majority} SBR; creates 8 sharded matches through Node~1 and asserts placement across $\ge 2$ nodes; plays Turn~1 to persistence on a match hosted on a remote node; removes the hosting node from the cluster; and verifies that the match automatically migrates to a surviving node with the exact persisted post-Turn~1 \code{GameSnapshot} intact.
+    \end{itemize}
+\end{enumerate}
 
-\begin{quote}
-recall that \emph{deployment} \textbf{automation} is commonly used to \emph{test} the system in \emph{production-like} environment
-\end{quote}
+\cref{tab:traceability} traces all functional and non-functional requirements directly to automated test suites and live acceptance scenarios.
 
-\begin{quote}
-recall to test corner cases (crashes, errors, etc.)
-\end{quote}
+\begin{table}
+  \centering
+  \caption{Requirement-to-validation traceability matrix (133 automated tests + live acceptance demos).}\label{tab:traceability}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}l X l@{}}
+    \toprule
+    \textbf{Req.\ IDs} & \textbf{Automated Verification Suites (Count)} & \textbf{Live Acceptance} \\
+    \midrule
+    \code{FR-01}, \code{FR-02}, \code{NFR-07} & \code{AuthSpec} (2), \code{UserEntitySpec} (5), \code{GatewaySpec} (6), \code{ProtocolSpec} (4) & Live Scenario 4 \\
+    \code{FR-03}--\code{FR-05} & \code{UserEntitySpec} (5), \code{GatewaySpec} (6), \code{UpdatesHubSpec} (5) & Live Scenario 4 \\
+    \code{FR-06}, \code{FR-07} & \code{MatchEntitySpec} (15), \code{MatchEngineSpec} (8), \code{ParserSpec} (8), \code{TeamManagerSpec} (14), \code{MultiPlayerSpawnTest} (11) & Live Scenario 4 \\
+    \code{FR-08}, \code{FR-09}, \code{NFR-06} & \code{GameSnapshotSpec} (12), \code{ProtocolSpec} (4), \code{RemoteSessionSpec} (12), \code{GatewaySpec} (6), \code{UpdatesHubSpec} (5) & Live Scenarios 2 \& 4 \\
+    \code{FR-10}, \code{NFR-01}--\code{NFR-04}, \code{NFR-08} & \code{MatchEntitySpec} (15), \code{ClusterFailoverSpec} (1), \code{GatewaySpec} (6) & Live Scenarios 1 \& 2 \\
+    \code{NFR-05} & \code{ClusterFailoverSpec} (1), \code{GatewaySpec} (6) (\code{/health} 503 test) & Live Scenario 3 \\
+    \code{FR-11} & \code{RemoteSessionSpec} (12) + manual ScalaFX GUI walkthrough & Live Scenario 4 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
-\subsection{Acceptance test}\label{acceptance-test}
+\subsection{Acceptance Test (Live Manual Demonstration Procedures)}\label{acceptance-test}
 
-\begin{itemize}
-  \item did you perform any \emph{manual} testing?
-  %
-  \begin{itemize}
-    \item what did you test?
-    \item why wasn't it automatic?
-  \end{itemize}
-\end{itemize}
+Because full-stack container orchestration, real Linux/Docker network isolation, and interactive ScalaFX rendering cannot be meaningfully validated solely inside unit tests, acceptance validation consists of four manual live procedures executed against the running Docker Compose cluster (\code{docker compose up --build -d}).
 
+\subsubsection{Scenario 1 --- Live Scale-Out and Dynamic Shard Rebalancing}
+
+\begin{enumerate}
+  \item Query \code{GET http://127.0.0.1:8080/cluster/status} to verify that \code{node1}, \code{node2}, and \code{node3} are all \code{Up} with empty \code{unreachable}.
+  \item Register and authenticate two users (\code{anna}, \code{luca}) via \code{POST /register} and \code{POST /login}, create several concurrent matches (\code{POST /matches/scale-1?players=anna,luca\&soldiers=2}, etc.), and inspect \code{GET /matches/scale-k} to observe location-transparent placement across the 3 nodes.
+  \item Scale out the live cluster by launching the fourth node: \code{docker compose --profile scaleout up -d node4}.
+  \item Poll \code{GET /cluster/status} until \code{upMembers} contains 4 nodes, then create additional matches and re-query match placements to verify that \code{node4} seamlessly hosts new and rebalanced shards and serves client requests through Nginx.
+\end{enumerate}
+
+\appscreenshot{demo-scaleout.png}{Live observation of 3-to-4 node cluster scale-out and shard distribution across \code{node1}--\code{node4}.}{fig:demo-scaleout}{Capture terminal output of \code{GET /cluster/status} and match \code{hostNode} placements before and after \code{docker compose --profile scaleout up -d node4}.}
+
+\subsubsection{Scenario 2 --- Hard Node Crash and Per-Turn Event-Sourced Recovery}
+
+\begin{enumerate}
+  \item Start a 2-player match (3 soldiers per team) either via two ScalaFX clients or REST, and check \code{GET /matches/\{id\}} to identify its hosting container (e.g., \code{parabellum-node2}).
+  \item Play Turn~1 (\code{anna} fires \code{sin(x)}). Wait until the projectile lands and the turn advances to \code{luca}, confirming \code{TurnCompleted} has been committed to PostgreSQL.
+  \item Simulate a sudden hardware failure by killing the hosting container with \code{docker kill parabellum-node2}.
+  \item Observe \code{GET /cluster/status}: the Phi Accrual Failure Detector marks \code{node2} unreachable, and after \code{stable-after = 7s} the Split-Brain Resolver downs and removes it from the cluster.
+  \item Observe the connected ScalaFX clients (and \code{GET /matches/\{id\}}): clients automatically reconnect through Nginx to a surviving node, the \code{MatchEntity} recovers on \code{node1} or \code{node3} with \code{luca}'s Turn~2 board and exact craters preserved, and gameplay resumes with Turn~2. Finally, restart \code{docker start parabellum-node2} to restore full 3-node redundancy.
+\end{enumerate}
+
+\appscreenshot{demo-crash.png}{Live node crash (\code{docker kill}) followed by automatic shard migration and Turn~2 continuation from PostgreSQL.}{fig:demo-crash}{Capture terminal/client evidence showing original \code{hostNode}, \code{docker kill}, SBR removal, and recovered \code{hostNode} preserving Turn~2.}
+
+\subsubsection{Scenario 3 --- Network Partition and \code{keep-majority} Split-Brain Resolution}
+
+\begin{enumerate}
+  \item Ensure a clean 3-node quorum (\code{node1}, \code{node2}, \code{node3} all \code{Up}) and create an active match.
+  \item Inject an asymmetric network partition isolating \code{node3} without stopping its process: \code{docker network disconnect parabellum-net parabellum-node3}.
+  \item Poll \code{GET /cluster/status} through the load balancer (routed to the 2-node majority): observe \code{node3} flagged in \code{unreachable} and subsequently downed and removed while \code{node1} and \code{node2} stay \code{Up}.
+  \item Inspect the isolated minority node's logs (\code{docker logs parabellum-node3}) and container state (\code{docker inspect -f '\{\{.State.Status\}\}' parabellum-node3}): verify that SBR on \code{node3} detects it is in the minority (1 of 3), downs itself, and exits its JVM (\code{exited}) rather than risking split-brain writes.
+  \item Confirm the active match remains playable on the majority partition, then heal the network with \code{docker network connect --alias node3 --alias parabellum-node parabellum-net parabellum-node3} and \code{docker start parabellum-node3}.
+\end{enumerate}
+
+\appscreenshot{demo-partition.png}{Live network partition demonstrating majority survival and minority self-termination under \code{keep-majority} SBR.}{fig:demo-partition}{Capture \code{GET /cluster/status} on majority alongside \code{docker logs parabellum-node3} showing the Split-Brain Resolver downing decision.}
+
+\subsubsection{Scenario 4 --- End-to-End Multiplayer Gameplay and Social Features}
+
+Launch two or more ScalaFX desktop clients (\code{sbt client/run}) pointed at \code{127.0.0.1:8080}; register distinct accounts; verify friend request send/accept real-time notifications; exchange lobby direct messages and verify history persistence after logout/login; send a real-time match invitation and join from the popup card; exchange in-game chat; verify invalid expressions and out-of-turn shots display errors without disrupting the match; and complete a match through to the Victory/Defeat screen.
+
+% ==============================================================================
 \section{Deployment}\label{deployment}
 
-\begin{itemize}
-  \item should one install your software from scratch, how to do it?
-  %
-  \begin{itemize}
-    \item provide instructions
-    \item provide expected outcomes
-  \end{itemize}
+\subsection{Software Prerequisites}
 
-  \item what software should be installed on the machines to run your project? which versions?
-  
-  \item should one set environment variables or configuration files?
-  
-  \item if you're using containerization (e.g.~Docker), 
-  describe how you engineered your deployment scrips (e.g. \texttt{docker-compose.yml} files)
+\begin{itemize}
+  \item \textbf{Containerized Cluster Deployment (Recommended):} Docker Engine 24+ and Docker Compose v2.
+  \item \textbf{Desktop Client \& Local Development:} JDK~21+ (e.g., Eclipse Temurin~21) and \code{sbt 2.0.2+} (automatically bootstrapped via \code{project/build.properties}).
 \end{itemize}
 
+\subsection{Local Development Mode (Single Machine, Embedded H2)}
+
+To compile and verify the entire automated suite locally:
+
+\begin{lstlisting}[language=bash]
+sbt test
+\end{lstlisting}
+
+To start a 2-node local cluster inside one JVM (cluster ports \code{2551}/\code{2552}, HTTP gateways \code{127.0.0.1:8080} and \code{127.0.0.1:8081}, local H2 database in \code{data/}):
+
+\begin{lstlisting}[language=bash]
+sbt server/run
+# Optional: pass custom cluster ports for 3+ nodes
+sbt "server/run 2551 2552 2553"
+\end{lstlisting}
+
+Launch one or more desktop clients in separate terminals:
+
+\begin{lstlisting}[language=bash]
+sbt client/run
+\end{lstlisting}
+
+Standalone fat JARs can also be built via \code{sbt client/assembly} (\code{Parabellum.jar}) and \code{sbt server/assembly} (\code{ParabellumServer.jar}).
+
+\subsection{Production Containerized Deployment (Docker Compose)}
+
+The deployment package consists of three files engineered for reproducibility and fast builds:
+
+\begin{itemize}
+  \item \textbf{\code{Dockerfile} (Multi-Stage Build):} Stage~1 (\code{eclipse-temurin:21-jdk}) installs \code{sbt 2.0.2}, caches server/core dependencies first (skipping $\sim$350\,MB of client JavaFX native libraries), and builds \code{ParabellumServer.jar}. Stage~2 (\code{eclipse-temurin:21-jre-alpine}) copies only the fat JAR, configures a container \code{HEALTHCHECK} polling \code{GET /health}, and starts the node with \code{--single} and container-aware JVM memory limits (\code{-XX:MaxRAMPercentage=75.0}).
+  \item \textbf{\code{docker-compose.yml}:} Declares \code{postgres} (\code{postgres:16-alpine} with \code{pg\_isready} healthcheck and persistent volume \code{postgres-data}), three cluster nodes (\code{node1}--\code{node3}, with \code{node1} initializing the schema via \code{CREATE\_SCHEMA=true} and \code{node2}/\code{node3} waiting for \code{node1} healthy), optional \code{node4} under the \code{scaleout} profile, and \code{load-balancer} (\code{nginx:1.27-alpine} exposing port \code{8080}). Every server container attaches to \code{parabellum-net} with both its own hostname and the shared alias \code{parabellum-node}.
+  \item \textbf{\code{docker/nginx.conf}:} Configures Docker's embedded DNS resolver (\code{127.0.0.11 valid=2s}) to dynamically re-resolve \code{parabellum-node:8080}, passes WebSocket \code{Upgrade}/\code{Connection} headers with a 300\,s read/send timeout matching Pekko HTTP, and fails over automatically on \code{error}, \code{timeout}, \code{502}, \code{503}, and \code{504}.
+\end{itemize}
+
+Start and verify the cluster from the repository root:
+
+\begin{lstlisting}[language=bash]
+docker compose up --build -d
+curl http://127.0.0.1:8080/health
+curl http://127.0.0.1:8080/cluster/status
+\end{lstlisting}
+
+Expected output: \code{/health} returns \code{ok}, and \code{/cluster/status} returns a JSON document listing \code{node1:2551}, \code{node2:2552}, and \code{node3:2553} in \code{upMembers} with \code{"unreachable": []}. Tear down all services and persistent volumes via:
+
+\begin{lstlisting}[language=bash]
+docker compose --profile scaleout down -v
+\end{lstlisting}
+
+\subsection{Configuration and Environment Variables}
+
+\cref{tab:envvars} documents all runtime environment variables recognized by the server containers.
+
+\begin{table}
+  \centering
+  \caption{Server runtime environment variables and defaults.}\label{tab:envvars}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}l l X@{}}
+    \toprule
+    \textbf{Variable} & \textbf{Dev Default} & \textbf{Description} \\
+    \midrule
+    \code{CLUSTER\_HOST}, \code{CLUSTER\_PORT} & \code{127.0.0.1}, \code{2551..} & Canonical Artery address advertised to cluster peers. \\
+    \code{CLUSTER\_BIND\_HOST}, \code{CLUSTER\_BIND\_PORT} & \emph{(same as canonical)} & Local interface bound inside container (\code{0.0.0.0} in Docker). \\
+    \code{CLUSTER\_SEEDS} & \code{127.0.0.1:2551,2552} & Comma-separated seed node URIs for cluster bootstrap. \\
+    \code{SBR\_STABLE\_AFTER} & \code{7s} & Unreachability stabilization delay before Split-Brain Resolver acts. \\
+    \code{HTTP\_HOST}, \code{HTTP\_PORT} & \code{127.0.0.1}, \code{8080} & HTTP/WebSocket gateway listen interface and port. \\
+    \code{CREATE\_SCHEMA} & \code{true} & Creates JDBC journal/snapshot tables if missing (\code{true} on \code{node1} only in Docker). \\
+    \code{DB\_PROFILE}, \code{DB\_DRIVER} & H2 profile/driver & Slick profile (\code{slick.jdbc.PostgresProfile\$}) and JDBC driver. \\
+    \code{DB\_URL}, \code{DB\_USER}, \code{DB\_PASSWORD} & \code{./data/parabellum} & JDBC connection string and database credentials. \\
+    \code{TOKEN\_SECRET} & \emph{(dev fallback)} & Shared HMAC-SHA256 signing key required to match across all nodes. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==============================================================================
 \section{User Guide}\label{user-guide}
 
+This guide walks through an end-to-end online session using the ScalaFX desktop client connected to a running cluster at \code{127.0.0.1:8080}.
+
+\subsection{Home Screen, Authentication, and Social Panel}
+
+\begin{enumerate}
+  \item Launch the desktop client (\code{sbt client/run} or \code{java -jar Parabellum.jar}). The left side lets you start offline hot-seat matches (2--4 players) or enter the single-player Shooting Range; the right side displays the \textbf{Account} panel.
+  \item Enter the cluster gateway address (default \code{127.0.0.1:8080}), a valid username (3--32 lowercase alphanumeric, \code{-}, or \code{\_} characters), and a password (8--128 characters). Click \textbf{Register} to create a new persistent account (which automatically logs you in) or \textbf{Login} for an existing account.
+  \item Once logged in, the \textbf{Play online} button unlocks and the right panel switches to the \textbf{Friends} view:
+    \begin{itemize}
+      \item Type a friend's username in \emph{Add friend...} and click \textbf{Add}. The recipient immediately receives an incoming request card (pushed live over \code{/events}) with accept ($\checkmark$) and decline ($\times$) buttons.
+      \item Next to each confirmed friend, click the chat button to open a persistent direct-message thread (unread badges appear automatically when messages arrive while closed), or click the duel invite button to launch an instant 1v1 match and push a glowing invitation banner to your friend's menu.
+    \end{itemize}
+\end{enumerate}
+
+\appscreenshot{ui-menu.png}{Home menu displaying local game controls alongside the authenticated Friends, direct messaging, and match invitation panel.}{fig:ui-menu}{Capture the ScalaFX main menu while logged in with at least one friend, an incoming invitation card, or an open friend chat.}
+
+\subsection{Online Match Lobby}
+
+Click \textbf{Play online} to open the online lobby screen (\cref{fig:ui-lobby}):
+
 \begin{itemize}
-  \item how to use your software?
-  %
-  \begin{itemize}
-    \item provide instructions
-    \item provide expected outcomes
-    \item provide screenshots if possible
-  \end{itemize}
+  \item \textbf{Create and join:} Enter a match name (e.g., \code{match-alpha}), list 1--3 opponent usernames separated by commas (or click the quick \code{+ friend} chips), specify soldiers per team (1--10), and click \textbf{Create and join}. Invited friends automatically receive a real-time join prompt in their menu.
+  \item \textbf{Join existing match:} Enter an active match name and click \textbf{Join}. Even if the match is already underway, you immediately receive the full current battlefield snapshot.
 \end{itemize}
 
-\section{Self-evaluation}\label{self-evaluation}
+\appscreenshot{ui-lobby.png}{Online match lobby for creating a 2--4 player match (with quick friend chips) or joining an existing match ID.}{fig:ui-lobby}{Capture the ScalaFX \code{OnlineView} screen showing match ID, opponent chips, and Join / Create and join buttons.}
+
+\subsection{Gameplay, In-Game Chat, and Reconnection}
+
+On the battlefield (\cref{fig:ui-game}), the active soldier is highlighted with a yellow ring and its name appears in the bottom control bar:
+
+\begin{enumerate}
+  \item Toggle the firing direction button (\code{$\to$} or \code{$\leftarrow$}) as desired, enter a mathematical trajectory expression (e.g., \code{sin(x) * 3}, \code{0.05 * x\^{}2 - x}, or \code{0}), and click \textbf{Shoot}.
+  \item If you shoot out of turn, while a projectile is still flying, or with an invalid syntax expression, a temporary dark banner displays the server's rejection reason without consuming your turn.
+  \item Click the top-left \textbf{Chat} toggle button at any time during an online match to expand the collapsible in-game chat overlay (showing an unread badge when collapsed).
+  \item If the server node hosting your match crashes mid-game, a brief reconnecting banner appears; once the cluster recovers the entity on a surviving node, your client automatically reconnects and resumes seamlessly from the last completed turn.
+  \item When only one team remains alive, all participants transition to the End-Game screen displaying \emph{YOU WON!} or \emph{DEFEAT} with a button to return cleanly to the main menu.
+\end{enumerate}
+
+\appscreenshot{ui-game.png}{Live multiplayer battlefield showing Cartesian axes, team sprites, destructible obstacles, trajectory curve, control bar, and collapsible in-game chat.}{fig:ui-game}{Capture the ScalaFX \code{GameView} during an active online match with a projectile trajectory or craters and the in-game chat expanded.}
+
+% ==============================================================================
+\section{Self-Evaluation}\label{self-evaluation}
+
+Developing Distributed Parabellum solo from the foundation of our earlier PPS single-player game was an intensive and rewarding distributed systems exercise. Below I objectively evaluate the project's primary strengths, architectural trade-offs, and areas that proved most challenging.
+
+\subsection{Strengths}
 
 \begin{itemize}
-  \item An individual section is required for each member of the group
-  \item Each member must self-evaluate their work, listing the strengths and weaknesses of the product
-  \item Each member must describe their role within the group as objectively as possible.
+  \item \textbf{Clean Separation of Pure Game Logic and Distribution:} Extracting a completely headless, UI-free \code{core} module allowed the exact same \code{MatchEngine} and Prolog map generator to drive both offline local matches and server-authoritative sharded cluster entities without duplicating a single physics rule.
+  \item \textbf{Intentional Codebase Discipline (\code{Parabellum-Light}):} An early iteration of the distributed backend had grown overly fragmented across 16 small server files, redundant test stubs, and leftover startup smoke tests. Refactoring the system into the streamlined \code{Parabellum-Light} architecture (7 cohesive server files, 1 unified wire protocol file, deduplicated HTTP/WebSocket client transport) cut over 3,000 lines of boilerplate while retaining every distributed capability and all 133 passing tests.
+  \item \textbf{True End-to-End Distributed Guarantees:} Rather than simulating distribution with mocks, the platform runs real multi-node Artery TCP remoting, Cluster Sharding with event-sourced entity remembrance, per-turn JDBC persistence, Distributed PubSub across gateways, and live \code{keep-majority} Split-Brain Resolution verified both by an automated 3-node cluster failover suite (\code{ClusterFailoverSpec}) and live container fault injection.
 \end{itemize}
 
-It should be noted that each student is only responsible for their own section.
+\subsection{Limitations and Conscious Trade-Offs}
 
-\section{Future works}\label{future-works}
+\begin{itemize}
+  \item \textbf{Consistency over Availability under Network Partitions (CAP/PACELC):} The most consequential architectural trade-off in the project is configuring the Split-Brain Resolver with \code{keep-majority}. While this choice guarantees single-writer consistency and eliminates the risk of diverging match states or conflicting journal sequence numbers, it explicitly sacrifices availability on any isolated minority partition (or on both halves of an even 2--2 split). For a competitive turn-based game where state integrity is paramount, CP is the right choice, yet it requires deploying an odd number of cluster nodes (at least 3) to tolerate single-node partitions gracefully.
+  \item \textbf{Mid-Flight Rollback on Hard Crash:} Because \code{MatchEntity} persists per turn rather than per 16\,ms tick, a hard crash during the 1--3 seconds a projectile is flying rolls the match back to the start of that turn. This trade-off dramatically reduces database load and keeps turn recovery deterministic, at the acceptable cost of asking the active player to re-submit their shot after a rare mid-flight crash.
+  \item \textbf{Single-Instance Infrastructure Tier:} While the Pekko compute tier scales horizontally and tolerates node crashes, the Docker Compose deployment runs a single PostgreSQL container and a single Nginx container for laptop-friendly reproducibility. In a production deployment, both components would require high-availability clustering (discussed in \cref{future-works}).
+  \item \textbf{Personal Learning Outcomes:} Working through Jackson CBOR serialization constraints (designing closure-free \code{MatchCheckpoint} records), tuning Pekko Persistence JDBC schema startup races, debugging WebSocket idle timeouts across Nginx, and reasoning rigorously about Split-Brain failure modes bridged the gap between distributed systems theory and real-world engineering.
+\end{itemize}
 
-Discuss possible future works, improvements, extensions, optimizations, etc.
+% ==============================================================================
+\section{Future Works}\label{future-works}
 
-Also discuss here any unimplemented feature, and how you would have implemented it.
+Several concrete enhancements would elevate Distributed Parabellum from an academic prototype to a production-grade online gaming platform:
 
-\bibliographystyle{plain}
-\bibliography{references}
+\begin{itemize}
+  \item \textbf{Transport Security and Ephemeral WebSocket Tickets:} Terminate TLS~1.3 (HTTPS/WSS) at the Nginx edge proxy so credentials and JWTs never travel in cleartext. Furthermore, replace the WebSocket \code{?token=<jwt>} query parameter (which can appear in proxy access logs) with short-lived, single-use upgrade tickets issued via an authenticated \code{POST /ws-ticket} endpoint.
+  \item \textbf{Eliminating Infrastructure Single Points of Failure:} Replace the single PostgreSQL container with a replicated primary-standby cluster managed by Patroni or CloudNativePG, and deploy redundant Nginx/HAProxy ingress instances behind a virtual IP or cloud load balancer so the platform tolerates failures at every architectural tier.
+  \item \textbf{Matchmaking Queue and Ranked Leaderboards:} Introduce a sharded or cluster-singleton matchmaking coordinator that pairs players automatically by skill rating (e.g., Elo) without requiring manual match ID sharing, combined with a CQRS read-side projection (using Pekko Projection over \code{jdbc-read-journal}) to materialize global win/loss leaderboards asynchronously from \code{MatchFinished} events.
+  \item \textbf{Spectator Mode and Match Replays:} Because every match already persists a complete sequence of \code{MatchStarted}, \code{TurnCompleted}, and \code{MatchFinished} events (including each turn's mathematical expression and direction), a replay service could reconstruct and animate past matches turn by turn from the event journal.
+  \item \textbf{Observability and Telemetry:} Export Prometheus metrics (active matches per node, shard distribution skew, WebSocket connection counts, journal write latency) and structured OpenTelemetry traces to visualize cluster load balancing and failover latency on live Grafana dashboards.
+\end{itemize}
 
 \end{document}
