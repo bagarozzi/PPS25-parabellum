@@ -22,17 +22,15 @@ function Send-MatchShot($MatchId, $Token, $Expression, $Direction = "Positive") 
     $ct = [System.Threading.CancellationToken]::None
     $uri = [Uri]"$WsBase/matches/$MatchId/play?token=$([Uri]::EscapeDataString($Token))"
     try {
-        $ws.ConnectAsync($uri, $ct).GetAwaiter().GetResult()
-        $payload = '{"$type":"it.unibo.parabellum.protocol.SubmitShot","expression":"' + $Expression + '","direction":"' + $Direction + '"}'
-        # Protocol uses simple class names via upickle default tag
+        [void]$ws.ConnectAsync($uri, $ct).GetAwaiter().GetResult()
         $payload = '{"$type":"SubmitShot","expression":"' + $Expression + '","direction":"' + $Direction + '"}'
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
         $segment = New-Object System.ArraySegment[byte] -ArgumentList @(,$bytes)
-        $ws.SendAsync($segment, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
+        [void]$ws.SendAsync($segment, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
         Start-Sleep -Milliseconds 500
     } finally {
         if ($ws.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
-            $ws.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, "done", $ct).GetAwaiter().GetResult()
+            try { [void]$ws.CloseOutputAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, "done", $ct).GetAwaiter().GetResult() } catch {}
         }
         $ws.Dispose()
     }
@@ -70,21 +68,35 @@ Write-Host "Turn 1 completed & persisted to PostgreSQL! Current turn owner: $($a
 Write-Host "`n=== [3/5] Hard-crashing hosting container '$containerName' (docker kill) ===" -ForegroundColor Red
 docker kill $containerName | Out-Null
 
-Write-Host "Waiting for Failure Detector + Split-Brain Resolver to down $originalHost..."
-$deadline = (Get-Date).AddSeconds(30)
+Write-Host "Waiting for Failure Detector + Split-Brain Resolver to down and remove $originalHost..."
+$deadline = (Get-Date).AddSeconds(40)
+$sawUnreachable = $false
 do {
     Start-Sleep -Seconds 2
     try {
         $cluster = Invoke-JsonGet "/cluster/status"
+        if (($cluster.unreachable -contains $originalHost) -and -not $sawUnreachable) {
+            $sawUnreachable = $true
+            Write-Host "  -> Failure Detector marked $originalHost UNREACHABLE (waiting for SBR stable-after quorum decision)..." -ForegroundColor Yellow
+        }
     } catch {
         continue
     }
-} while (($cluster.upMembers -contains $originalHost) -and ((Get-Date) -lt $deadline))
+} while ((($cluster.upMembers -contains $originalHost) -or ($cluster.unreachable -contains $originalHost)) -and ((Get-Date) -lt $deadline))
 
-Write-Host ("Surviving Up Members: " + ($cluster.upMembers -join ", ")) -ForegroundColor Yellow
+Write-Host ("Surviving Up Members after SBR downing: " + ($cluster.upMembers -join ", ")) -ForegroundColor Yellow
 
 Write-Host "`n=== [4/5] Querying match '$matchId' through Load Balancer after crash ===" -ForegroundColor Cyan
-$recovered = Invoke-JsonGet "/matches/$matchId" $lucaToken
+$recovered = $null
+for ($attempt = 1; $attempt -le 6; $attempt++) {
+    try {
+        $recovered = Invoke-JsonGet "/matches/$matchId" $lucaToken
+        break
+    } catch {
+        Start-Sleep -Seconds 2
+    }
+}
+if ($null -eq $recovered) { throw "Match '$matchId' did not recover in time" }
 Write-Host "Previous host node : $originalHost (CRASHED)"
 Write-Host "New host node      : $($recovered.hostNode) (RECOVERED)" -ForegroundColor Green
 Write-Host "Recovered turn     : $($recovered.snapshot.turn.owner) (Turn 1 preserved!)" -ForegroundColor Green

@@ -1,26 +1,25 @@
 # Stage 1: Build the headless Parabellum server fat JAR with JDK 21 and sbt
 FROM eclipse-temurin:21-jdk AS builder
 
-ARG SBT_LAUNCHER_VERSION=1.10.7
+ARG SBT_VERSION=2.0.2
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
-    && curl -fsSL "https://github.com/sbt/sbt/releases/download/v${SBT_LAUNCHER_VERSION}/sbt-${SBT_LAUNCHER_VERSION}.tgz" \
+    && curl -fsSL "https://github.com/sbt/sbt/releases/download/v${SBT_VERSION}/sbt-${SBT_VERSION}.tgz" \
        | tar -xz -C /usr/local \
     && ln -s /usr/local/sbt/bin/sbt /usr/local/bin/sbt \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace
 
-# Cache sbt launcher + library dependencies before copying application sources
+# Cache sbt + server/core library dependencies (skips 350 MB of client JavaFX native artifacts)
 COPY build.sbt ./
 COPY project/build.properties project/plugins.sbt ./project/
-RUN sbt update
+RUN sbt "server/update"
 
 COPY core ./core
-COPY client ./client
 COPY server ./server
 
 RUN mkdir -p /out \
-    && sbt server/assembly \
+    && sbt "server/assembly" \
     && find target server -name "ParabellumServer.jar" -exec cp {} /out/ParabellumServer.jar \; \
     && test -f /out/ParabellumServer.jar
 

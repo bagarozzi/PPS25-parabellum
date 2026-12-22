@@ -19,9 +19,19 @@ function Register-And-Login($Username, $Password = "parabellum123") {
     return (Invoke-RestMethod -Method Post -Uri "$Gateway/login" -ContentType "application/json" -Body $body).token
 }
 
+function Invoke-DockerQuiet([string[]]$DockerArgs) {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & docker @DockerArgs *> $null
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
 # Ensure a clean 3-node quorum (stop optional node4 if it was started in Demo 1)
-docker compose --profile scaleout stop node4 2>$null | Out-Null
-docker start $MinorityContainer 2>$null | Out-Null
+Invoke-DockerQuiet @("compose", "--profile", "scaleout", "stop", "node4")
+Invoke-DockerQuiet @("start", $MinorityContainer)
 
 Write-Host "`n=== [1/4] Verifying 3-node quorum before network partition ===" -ForegroundColor Cyan
 $deadline = (Get-Date).AddSeconds(45)
@@ -59,7 +69,7 @@ do {
     } catch {
         continue
     }
-} while (($status.upMembers -contains $MinorityAddress) -and ((Get-Date) -lt $deadline))
+} while ((($status.upMembers -contains $MinorityAddress) -or ($status.unreachable -contains $MinorityAddress)) -and ((Get-Date) -lt $deadline))
 
 Write-Host ("Majority partition Up Members after SBR decision: " + ($status.upMembers -join ", ")) -ForegroundColor Green
 
@@ -68,14 +78,25 @@ Start-Sleep -Seconds 3
 $containerState = docker inspect -f "{{.State.Status}}" $MinorityContainer
 Write-Host "Isolated minority container status: $containerState"
 Write-Host "Recent SBR / cluster log lines from isolated $MinorityContainer`:" -ForegroundColor Yellow
-docker logs --since $since $MinorityContainer 2>&1 | Select-String -Pattern "SplitBrainResolver|SBR|Down|Exiting|Shutting down|unreachable" | Select-Object -Last 12 | ForEach-Object { Write-Host "  $_" }
+$prev = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+$minorityLogs = & docker logs --since $since $MinorityContainer 2>&1
+$ErrorActionPreference = $prev
+$minorityLogs | Select-String -Pattern "SplitBrainResolver|SBR|Down|Exiting|Shutting down|unreachable" | Select-Object -Last 12 | ForEach-Object { Write-Host "  $_" }
 
-$after = Invoke-JsonGet "/matches/$matchId" $token
+$after = $null
+for ($attempt = 1; $attempt -le 6; $attempt++) {
+    try {
+        $after = Invoke-JsonGet "/matches/$matchId" $token
+        break
+    } catch {
+        Start-Sleep -Seconds 2
+    }
+}
+if ($null -eq $after) { throw "Match '$matchId' did not recover on majority partition" }
 Write-Host "`nMatch '$matchId' remains available on majority node: $($after.hostNode) (turn: $($after.snapshot.turn.owner))" -ForegroundColor Green
 
 Write-Host "`n=== [4/4] Healing network partition and rejoining $MinorityContainer ===" -ForegroundColor Cyan
-try {
-    docker network connect --alias node3 --alias parabellum-node $Network $MinorityContainer 2>$null
-} catch {}
-docker start $MinorityContainer | Out-Null
+Invoke-DockerQuiet @("network", "connect", "--alias", "node3", "--alias", "parabellum-node", $Network, $MinorityContainer)
+Invoke-DockerQuiet @("start", $MinorityContainer)
 Write-Host "Network healed and $MinorityContainer restarted."

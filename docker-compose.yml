@@ -1,8 +1,6 @@
 x-server-common: &server-common
-  build:
-    context: .
-    dockerfile: Dockerfile
   image: distributed-parabellum-server:latest
+  pull_policy: never
   environment: &server-env
     CLUSTER_BIND_HOST: "0.0.0.0"
     CLUSTER_SEEDS: "pekko://ParabellumCluster@node1:2551,pekko://ParabellumCluster@node2:2552"
@@ -39,6 +37,10 @@ services:
 
   node1:
     <<: *server-common
+    build:
+      context: .
+      dockerfile: Dockerfile
+    pull_policy: build
     container_name: parabellum-node1
     hostname: node1
     environment:
