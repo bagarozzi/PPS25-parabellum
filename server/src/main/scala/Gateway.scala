@@ -1,10 +1,11 @@
 package it.unibo.parabellum
 package server
 
-import protocol.{AccountCredentials, AccountRules, ClusterStatusSnapshot, DirectMessage, FriendsSnapshot, LoginReply, MatchIds, MatchInvitePayload, MatchStatusSnapshot, MatchUpdate, Protocol, SendChat, SendMessagePayload, ShotRejected, SubmitShot}
-import upickle.default.{read, write}
+import protocol.{AccountCredentials, AccountRules, LoginReply, MatchIds, MatchInvitePayload, MatchStatusSnapshot, MatchUpdate, Protocol, SendChat, SendMessagePayload, ShotRejected, SubmitShot}
+import upickle.default.{Writer, read, write}
 import org.apache.pekko.NotUsed
 import org.apache.pekko.actor.ClassicActorSystemProvider
+import org.apache.pekko.actor.typed.ActorRef
 import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, StatusCodes}
 import org.apache.pekko.http.scaladsl.model.ws.{BinaryMessage, Message, TextMessage}
 import org.apache.pekko.http.scaladsl.server.Directives.*
@@ -16,25 +17,7 @@ import scala.concurrent.{ExecutionContext, Future}
 import scala.concurrent.duration.*
 import scala.util.{Failure, Success, Try}
 
-/**
- * The door of the server: what the clients can ask over HTTP.
- *
- *  - `GET  /health`: tells that the node is alive;
- *  - `POST /register`, with the JSON of an `AccountCredentials`: creates an account;
- *  - `POST /login`, with the JSON of an `AccountCredentials`: gives a token, in a `LoginReply`;
- *  - `GET  /friends`, with `Authorization: Bearer <token>`: gives the user's `FriendsSnapshot`;
- *  - `POST /friends/requests/{username}`, with `Authorization: Bearer <token>`: sends a friend request;
- *  - `POST /friends/requests/{username}/accept` and `/decline`, with `Authorization: Bearer <token>`: answers an incoming request;
- *  - `POST /matches/{id}?players=anna,luca&soldiers=2`: starts a match, with the header `Authorization: Bearer <token>`.
- *    The players have to be existing accounts, and the user of the token has to be one of them;
- *  - `GET  /matches/{id}/play?token=<token>` as a WebSocket: follows a match and plays it as the user of the token.
- *    The first message is the current state of the match, then comes every update, as the JSON of the
- *    messages of the protocol. The client sends its shots as `SubmitShot`; a shot that is not accepted
- *    is answered with `ShotRejected`.
- *
- * Who plays is always decided by the token, never by what the client says. The token travels in the clear
- * if the connection is not protected: use HTTPS before using the server for real.
- */
+/** HTTP REST & WebSocket gateway for accounts, social features, match lifecycle, and cluster health. */
 object Gateway:
 
   private val OutboxSize = 64
@@ -49,115 +32,59 @@ object Gateway:
     given ExecutionContext = system.classicSystem.dispatcher
 
     concat(
-      path("health") {
-        get {
-          if cluster.isHealthy then complete("ok")
-          else complete(StatusCodes.ServiceUnavailable, "cluster node is not ready")
-        }
-      },
-      path("cluster" / "status") {
-        get {
-          val reply = write(cluster.status())
-          complete(HttpResponse(StatusCodes.OK, entity = HttpEntity(ContentTypes.`application/json`, reply)))
-        }
-      },
-      path("register") {
-        post {
-          entity(as[String]) { body =>
-            register(accounts, body)
-          }
-        }
-      },
-      path("login") {
-        post {
-          entity(as[String]) { body =>
-            login(accounts, tokens, body)
-          }
-        }
-      },
+      path("health")(get {
+        if cluster.isHealthy then complete("ok")
+        else complete(StatusCodes.ServiceUnavailable, "cluster node is not ready")
+      }),
+      path("cluster" / "status")(get(jsonOk(cluster.status()))),
+      path("register")(post(entity(as[String])(register(accounts, _)))),
+      path("login")(post(entity(as[String])(login(accounts, tokens, _)))),
       pathPrefix("friends") {
         authenticated(tokens) { user =>
           concat(
-            pathEndOrSingleSlash {
-              get {
-                onSuccess(accounts.friends(user)) { snapshot =>
-                  val reply = write(snapshot)
-                  complete(HttpResponse(StatusCodes.OK, entity = HttpEntity(ContentTypes.`application/json`, reply)))
-                }
+            pathEndOrSingleSlash(get(onSuccess(accounts.friends(user))(jsonOk(_)))),
+            pathPrefix("requests" / Segment) { rawTarget =>
+              validUser(rawTarget) { target =>
+                concat(
+                  pathEndOrSingleSlash(post(friendAction(accounts.sendFriendRequest(user, target), "friend request sent"))),
+                  path("accept")(post(friendAction(accounts.acceptFriendRequest(user, target), "friend request accepted"))),
+                  path("decline")(post(friendAction(accounts.declineFriendRequest(user, target), "friend request declined")))
+                )
               }
             },
-            pathPrefix("requests" / Segment) { rawTarget =>
-              val target = AccountRules.normalize(rawTarget)
-              if !AccountRules.isValidUsername(target) then complete(StatusCodes.BadRequest, AccountRules.UsernameRule)
-              else
-                concat(
-                  pathEndOrSingleSlash {
-                    post {
-                      friendAction(accounts.sendFriendRequest(user, target), "friend request sent")
-                    }
-                  },
-                  path("accept") {
-                    post {
-                      friendAction(accounts.acceptFriendRequest(user, target), "friend request accepted")
-                    }
-                  },
-                  path("decline") {
-                    post {
-                      friendAction(accounts.declineFriendRequest(user, target), "friend request declined")
-                    }
-                  }
-                )
-            },
             path(Segment / "messages") { rawFriend =>
-              val friend = AccountRules.normalize(rawFriend)
-              if !AccountRules.isValidUsername(friend) then complete(StatusCodes.BadRequest, AccountRules.UsernameRule)
-              else
+              validUser(rawFriend) { friend =>
                 concat(
-                  get {
-                    onSuccess(accounts.chatHistory(user, friend)) { history =>
-                      val reply = write(history)
-                      complete(HttpResponse(StatusCodes.OK, entity = HttpEntity(ContentTypes.`application/json`, reply)))
-                    }
-                  },
-                  post {
-                    entity(as[String]) { body =>
-                      Try(read[SendMessagePayload](body)).toOption match
-                        case None => complete(StatusCodes.BadRequest, "the body has to be a JSON object with a text field")
-                        case Some(payload) =>
-                          onSuccess(accounts.sendDirectMessage(user, friend, payload.text)) {
-                            case Right(dm) =>
-                              val reply = write(dm)
-                              complete(HttpResponse(StatusCodes.OK, entity = HttpEntity(ContentTypes.`application/json`, reply)))
-                            case Left(reason) => complete(StatusCodes.Conflict, reason)
-                          }
-                    }
-                  }
+                  get(onSuccess(accounts.chatHistory(user, friend))(jsonOk(_))),
+                  post(entity(as[String]) { body =>
+                    Try(read[SendMessagePayload](body)).toOption match
+                      case None => complete(StatusCodes.BadRequest, "the body has to be a JSON object with a text field")
+                      case Some(payload) =>
+                        onSuccess(accounts.sendDirectMessage(user, friend, payload.text)) {
+                          case Right(dm)    => jsonOk(dm)
+                          case Left(reason) => complete(StatusCodes.Conflict, reason)
+                        }
+                  })
                 )
+              }
             },
             path(Segment / "invite") { rawFriend =>
-              val friend = AccountRules.normalize(rawFriend)
-              if !AccountRules.isValidUsername(friend) then complete(StatusCodes.BadRequest, AccountRules.UsernameRule)
-              else
-                post {
-                  entity(as[String]) { body =>
-                    Try(read[MatchInvitePayload](body)).toOption match
-                      case None => complete(StatusCodes.BadRequest, "the body has to be a JSON object with a matchId field")
-                      case Some(payload) =>
-                        friendAction(accounts.inviteToMatch(user, friend, payload.matchId), "invite sent")
-                  }
-                }
+              validUser(rawFriend) { friend =>
+                post(entity(as[String]) { body =>
+                  Try(read[MatchInvitePayload](body)).toOption match
+                    case None          => complete(StatusCodes.BadRequest, "the body has to be a JSON object with a matchId field")
+                    case Some(payload) => friendAction(accounts.inviteToMatch(user, friend, payload.matchId), "invite sent")
+                })
+              }
             }
           )
         }
       },
       path("events") {
-        parameter("token") { token =>
-          tokens.verify(token) match
-            case None => complete(StatusCodes.Unauthorized, "the token is not valid or has expired")
-            case Some(user) =>
-              extractWebSocketUpgrade { upgrade =>
-                complete(upgrade.handleMessages(userEventsFlow(accounts, user)))
-              }
+        authenticatedQuery(tokens) { user =>
+          extractWebSocketUpgrade { upgrade =>
+            complete(upgrade.handleMessages(wsFlow(Sink.ignore, out => accounts.follow(user, out), out => accounts.unfollow(user, out))))
+          }
         }
       },
       pathPrefix("matches" / Segment) { matchId =>
@@ -168,37 +95,23 @@ object Gateway:
                 get {
                   authenticated(tokens) { _ =>
                     onSuccess(matches.snapshot(matchId)) { reply =>
-                      val parsedSnapshot = reply.update
-                        .flatMap(json => Protocol.decodeServerMessage(json).toOption)
-                        .collect { case MatchUpdate(snapshot) => snapshot }
-                      val status = MatchStatusSnapshot(
-                        matchId = matchId,
-                        hostNode = reply.node,
-                        started = parsedSnapshot.isDefined,
-                        snapshot = parsedSnapshot
-                      )
-                      complete(HttpResponse(StatusCodes.OK, entity = HttpEntity(ContentTypes.`application/json`, write(status))))
+                      val snap = reply.update.flatMap(Protocol.decodeServerMessage(_).toOption).collect { case MatchUpdate(s) => s }
+                      jsonOk(MatchStatusSnapshot(matchId, reply.node, snap.isDefined, snap))
                     }
                   }
                 },
                 post {
                   authenticated(tokens) { creator =>
-                    parameters("players", "soldiers") { (players, soldiers) =>
-                      startMatch(matches, accounts, matchId, creator, players, soldiers)
-                    }
+                    parameters("players", "soldiers")((players, soldiers) => startMatch(matches, accounts, matchId, creator, players, soldiers))
                   }
                 }
               )
             },
             path("play") {
-              parameter("token") { token =>
-                tokens.verify(token) match
-                  case None => complete(StatusCodes.Unauthorized, "the token is not valid or has expired")
-                  case Some(player) =>
-                    // the flow is created only for a real WebSocket request: it follows the match
-                    extractWebSocketUpgrade { upgrade =>
-                      complete(upgrade.handleMessages(playFlow(matches, matchId, player)))
-                    }
+              authenticatedQuery(tokens) { player =>
+                extractWebSocketUpgrade { upgrade =>
+                  complete(upgrade.handleMessages(playFlow(matches, matchId, player)))
+                }
               }
             }
           )
@@ -206,15 +119,26 @@ object Gateway:
       }
     )
 
-  /** Runs the route only for a request that carries a valid token, and tells it who the token is for. */
+  private def jsonOk[A: Writer](value: A): Route =
+    complete(HttpResponse(StatusCodes.OK, entity = HttpEntity(ContentTypes.`application/json`, write(value))))
+
+  private def validUser(raw: String)(inner: String => Route): Route =
+    val normalized = AccountRules.normalize(raw)
+    if AccountRules.isValidUsername(normalized) then inner(normalized)
+    else complete(StatusCodes.BadRequest, AccountRules.UsernameRule)
+
   private def authenticated(tokens: Tokens)(inner: String => Route): Route =
     optionalHeaderValueByName("Authorization") { header =>
-      val username = header
-        .collect { case value if value.startsWith("Bearer ") => value.stripPrefix("Bearer ").trim }
-        .flatMap(tokens.verify)
-      username match
+      header.collect { case v if v.startsWith("Bearer ") => v.stripPrefix("Bearer ").trim }.flatMap(tokens.verify) match
         case Some(user) => inner(user)
-        case None => complete(StatusCodes.Unauthorized, "a valid token is needed")
+        case None       => complete(StatusCodes.Unauthorized, "a valid token is needed")
+    }
+
+  private def authenticatedQuery(tokens: Tokens)(inner: String => Route): Route =
+    parameter("token") { token =>
+      tokens.verify(token) match
+        case Some(user) => inner(user)
+        case None       => complete(StatusCodes.Unauthorized, "the token is not valid or has expired")
     }
 
   private def credentialsOf(body: String): Either[String, AccountCredentials] =
@@ -222,120 +146,103 @@ object Gateway:
 
   private def register(accounts: AccountService, body: String)(using ExecutionContext): Route =
     credentialsOf(body) match
-      case Left(message) => complete(StatusCodes.BadRequest, message)
-      case Right(credentials) =>
-        val username = AccountRules.normalize(credentials.username)
-        if !AccountRules.isValidUsername(username) then complete(StatusCodes.BadRequest, AccountRules.UsernameRule)
-        else if !AccountRules.isValidPassword(credentials.password) then complete(StatusCodes.BadRequest, AccountRules.PasswordRule)
+      case Left(msg) => complete(StatusCodes.BadRequest, msg)
+      case Right(creds) =>
+        val user = AccountRules.normalize(creds.username)
+        if !AccountRules.isValidUsername(user) then complete(StatusCodes.BadRequest, AccountRules.UsernameRule)
+        else if !AccountRules.isValidPassword(creds.password) then complete(StatusCodes.BadRequest, AccountRules.PasswordRule)
         else
-          onSuccess(accounts.register(username, credentials.password)) { created =>
+          onSuccess(accounts.register(user, creds.password)) { created =>
             if created then complete(StatusCodes.Created, "account created")
             else complete(StatusCodes.Conflict, "that username is already taken")
           }
 
   private def login(accounts: AccountService, tokens: Tokens, body: String)(using ExecutionContext): Route =
     credentialsOf(body) match
-      case Left(message) => complete(StatusCodes.BadRequest, message)
-      case Right(credentials) =>
-        val username = AccountRules.normalize(credentials.username)
-        onSuccess(accounts.authenticate(username, credentials.password)) { authenticated =>
-          if authenticated then
-            val reply = write(LoginReply(tokens.issue(username)))
-            complete(HttpResponse(StatusCodes.OK, entity = HttpEntity(ContentTypes.`application/json`, reply)))
+      case Left(msg) => complete(StatusCodes.BadRequest, msg)
+      case Right(creds) =>
+        val user = AccountRules.normalize(creds.username)
+        onSuccess(accounts.authenticate(user, creds.password)) { ok =>
+          if ok then jsonOk(LoginReply(tokens.issue(user)))
           else complete(StatusCodes.Unauthorized, "wrong username or password")
         }
 
-  private def friendAction(result: Future[Either[String, Unit]], okMessage: String)(using ExecutionContext): Route =
+  private def friendAction(result: Future[Either[String, Unit]], okMsg: String)(using ExecutionContext): Route =
     onSuccess(result) {
-      case Right(_) => complete(StatusCodes.OK, okMessage)
+      case Right(_)     => complete(StatusCodes.OK, okMsg)
       case Left(reason) => complete(StatusCodes.Conflict, reason)
     }
 
-  private def startMatch(matches: MatchService, accounts: AccountService, matchId: String, creator: String, players: String, soldiers: String)(using ExecutionContext): Route =
+  private def startMatch(matches: MatchService, accounts: AccountService, matchId: String, creator: String, players: String, soldiers: String)(
+      using ExecutionContext
+  ): Route =
     val names = players.split(",").toSeq.map(AccountRules.normalize).filter(_.nonEmpty)
     soldiers.toIntOption match
-      case None => complete(StatusCodes.BadRequest, "soldiers has to be a number")
-      // a user starts matches for himself and others, never only for others
+      case None                               => complete(StatusCodes.BadRequest, "soldiers has to be a number")
       case Some(_) if !names.contains(creator) => complete(StatusCodes.Forbidden, "you can only start a match that you play")
       case Some(count) =>
-        // a match is played by people who have an account: a mistyped name would leave the match waiting for nobody
-        val started: Future[MatchEntity.CommandResult] =
-          Future
-            .traverse(names)(name => accounts.exists(name).map(name -> _))
-            .flatMap: checks =>
-              checks.collectFirst { case (name, false) => name } match
-                case Some(unknown) => Future.successful(MatchEntity.CommandResult.refused(s"there is no account called $unknown"))
-                case None => matches.start(matchId, names, count)
-        onSuccess(started) { result =>
-          result.refusal match
-            case None => complete(StatusCodes.OK, "started")
+        val started = Future.traverse(names)(n => accounts.exists(n).map(n -> _)).flatMap: checks =>
+          checks.collectFirst { case (n, false) => n } match
+            case Some(unknown) => Future.successful(MatchEntity.CommandResult.refused(s"there is no account called $unknown"))
+            case None          => matches.start(matchId, names, count)
+        onSuccess(started) { res =>
+          res.refusal match
+            case None         => complete(StatusCodes.OK, "started")
             case Some(reason) => complete(StatusCodes.Conflict, reason)
         }
 
-  /**
-   * The conversation with a client.
-   *
-   * The client receives the JSON of what the match publishes, and the answers to its shots, through
-   * one outbox: when it is slow, the oldest messages are dropped, which is harmless because every
-   * update describes the whole match.
-   */
   private def playFlow(matches: MatchService, matchId: String, player: String)(using system: ClassicActorSystemProvider): Flow[Message, Message, Any] =
     given ExecutionContext = system.classicSystem.dispatcher
 
-    val (outbox, outgoing) = ActorSource
-      .actorRef[String](PartialFunction.empty, PartialFunction.empty, OutboxSize, OverflowStrategy.dropHead)
-      .preMaterialize()
+    def textOf(msg: Message): Future[Option[String]] = msg match
+      case t: TextMessage   => t.toStrict(TextTimeout).map(s => Some(s.text))
+      case b: BinaryMessage => b.dataStream.runWith(Sink.ignore).map(_ => None)
 
-    def reject(reason: String): Unit = outbox ! Protocol.encode(ShotRejected(reason))
-
-    def handle(text: String): Unit =
-      Protocol.decodeClientMessage(text) match
-        case Left(error) => reject(error)
-        case Right(SubmitShot(expression, direction)) =>
-          matches.shoot(matchId, player, expression, direction).onComplete:
-            case Success(result) => result.refusal.foreach(reject)
-            case Failure(_) => reject("the match does not answer")
-        case Right(SendChat(chatText)) =>
-          val trimmed = chatText.trim
-          if trimmed.nonEmpty then matches.say(matchId, player, trimmed)
-
-    def textOf(message: Message): Future[Option[String]] = message match
-      case text: TextMessage => text.toStrict(TextTimeout).map(strict => Some(strict.text))
-      case binary: BinaryMessage => binary.dataStream.runWith(Sink.ignore).map(_ => None)
-
-    val incoming = Flow[Message]
-      .mapAsync(1)(textOf)
-      .collect { case Some(text) => text }
-      .to(Sink.foreach(handle))
-
-    matches.follow(matchId, outbox)
-    // who arrives while the match is being played gets its current state at once; if it has not started, he is told
-    matches.snapshot(matchId).foreach: reply =>
-      reply.update match
-        case Some(json) => outbox ! json
-        case None => reject("this match has not started yet")
-
-    Flow
-      .fromSinkAndSourceCoupled(incoming, outgoing.map(json => TextMessage(json): Message))
-      .watchTermination() { (_, done) =>
-        done.onComplete(_ => matches.unfollow(matchId, outbox))
-        NotUsed
+    wsFlow(
+      onConnect = outbox => {
+        matches.follow(matchId, outbox)
+        matches.snapshot(matchId).foreach: reply =>
+          reply.update match
+            case Some(json) => outbox ! json
+            case None       => outbox ! Protocol.encode(ShotRejected("this match has not started yet"))
+      },
+      onDisconnect = outbox => matches.unfollow(matchId, outbox),
+      incomingFor = outbox => {
+        def reject(reason: String): Unit = outbox ! Protocol.encode(ShotRejected(reason))
+        Flow[Message].mapAsync(1)(textOf).collect { case Some(text) => text }.to(Sink.foreach { text =>
+          Protocol.decodeClientMessage(text) match
+            case Left(error) => reject(error)
+            case Right(SubmitShot(expr, dir)) =>
+              matches.shoot(matchId, player, expr, dir).onComplete:
+                case Success(res) => res.refusal.foreach(reject)
+                case Failure(_)   => reject("the match does not answer")
+            case Right(SendChat(chat)) =>
+              val trimmed = chat.trim
+              if trimmed.nonEmpty then matches.say(matchId, player, trimmed)
+        })
       }
+    )
 
-  /** Pushes real-time `UserEvent` notifications (friend requests, direct messages) to a logged-in client. */
-  private def userEventsFlow(accounts: AccountService, user: String)(using system: ClassicActorSystemProvider): Flow[Message, Message, Any] =
+  private def wsFlow(
+      incoming: Sink[Message, Any],
+      onConnect: ActorRef[String] => Unit,
+      onDisconnect: ActorRef[String] => Unit
+  )(using system: ClassicActorSystemProvider): Flow[Message, Message, Any] =
+    wsFlow(onConnect, onDisconnect, _ => incoming)
+
+  private def wsFlow(
+      onConnect: ActorRef[String] => Unit,
+      onDisconnect: ActorRef[String] => Unit,
+      incomingFor: ActorRef[String] => Sink[Message, Any]
+  )(using system: ClassicActorSystemProvider): Flow[Message, Message, Any] =
     given ExecutionContext = system.classicSystem.dispatcher
-
     val (outbox, outgoing) = ActorSource
       .actorRef[String](PartialFunction.empty, PartialFunction.empty, OutboxSize, OverflowStrategy.dropHead)
       .preMaterialize()
-
-    val incoming = Sink.ignore
-    accounts.follow(user, outbox)
-
+    onConnect(outbox)
     Flow
-      .fromSinkAndSourceCoupled(incoming, outgoing.map(json => TextMessage(json): Message))
+      .fromSinkAndSourceCoupled(incomingFor(outbox), outgoing.map(json => TextMessage(json): Message))
       .watchTermination() { (_, done) =>
-        done.onComplete(_ => accounts.unfollow(user, outbox))
+        done.onComplete(_ => onDisconnect(outbox))
         NotUsed
       }

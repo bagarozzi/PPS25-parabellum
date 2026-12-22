@@ -5,36 +5,22 @@ import model.function.Direction
 import protocol.{AccountCredentials, ChatBroadcast, DirectMessage, FriendsSnapshot, LoginReply, MatchInvitePayload, MatchUpdate, Protocol, SendChat, SendMessagePayload, ShotRejected, SubmitShot, UserEvent}
 import util.MapBorder.given
 import view.View
-import upickle.default.{read, write}
+import upickle.default.{Reader, read, write}
 import java.net.{URI, URLEncoder}
 import java.net.http.{HttpClient, HttpRequest, HttpResponse, WebSocket, WebSocketHandshakeException}
 import java.nio.charset.StandardCharsets
 import java.time.Duration
-import java.util.concurrent.{CompletionStage, Executors, ThreadFactory}
+import java.util.concurrent.{CompletableFuture, CompletionStage, Executors, ThreadFactory, TimeUnit}
 import scala.concurrent.Future
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.jdk.FutureConverters.*
-import scala.util.{Failure, Try}
+import scala.util.{Failure, Success, Try}
 
-/** How a session talks to the server. It is the part that changes between the real thing and the tests. */
 private[session] trait Transport:
-
-  /** Sends a message to the server. */
   def send(text: String): Unit
-
-  /** Closes the connection. */
   def close(): Unit
 
-/**
- * A match played on a server: the updates come from the server, and the shots go to the server,
- * as the messages of the protocol. The rules are the ones of the server: this class only shows
- * what it is told and sends what the player does.
- *
- * It does not care how the messages travel, so it can be tried without a network.
- *
- * @param view      the view that follows the match
- * @param transport the connection with the server
- */
+/** Online match session receiving full `GameSnapshot` broadcasts and forwarding player actions over WebSocket. */
 class RemoteSession private[session] (
     view: View,
     transport: Transport,
@@ -59,9 +45,8 @@ class RemoteSession private[session] (
       transport.close()
   }
 
-  /** The server has sent a message. */
   private[session] def receive(text: String): Unit =
-    if !closed && !over then
+    if isActive then
       Protocol.decodeServerMessage(text) match
         case Right(MatchUpdate(snapshot)) =>
           snapshot.winner match
@@ -70,241 +55,124 @@ class RemoteSession private[session] (
               view.showEndGame(winner)
             case None => view.render(snapshot)
         case Right(ChatBroadcast(sender, message)) => view.showChatMessage(sender, message)
-        case Right(ShotRejected(reason)) => view.showError(reason)
-        case Left(error) => view.showError(s"The server sent a message that cannot be read ($error)")
+        case Right(ShotRejected(reason))           => view.showError(reason)
+        case Left(error)                           => view.showError(s"The server sent a message that cannot be read ($error)")
 
-  /** The connection has ended without the player asking for it. */
   private[session] def connectionLost(): Unit =
     if isActive then
       view.showError("The connection with the server has been lost — reconnecting...")
       onUnexpectedDisconnect()
 
-/** The connection with the server, over a WebSocket. */
 private[session] class WebSocketTransport extends Transport:
-
   @volatile private var socket: Option[WebSocket] = None
-
-  // a WebSocket can send a message only when the previous one has been sent: the messages go one after the other
   private val sender =
-    val factory: ThreadFactory = runnable =>
-      val thread = Thread(runnable, "parabellum-sender")
-      thread.setDaemon(true)
-      thread
+    val factory: ThreadFactory = r => { val t = Thread(r, "parabellum-sender"); t.setDaemon(true); t }
     Executors.newSingleThreadExecutor(factory)
 
-  def attach(webSocket: WebSocket): Unit =
-    val previous = socket
-    socket = Some(webSocket)
-    previous.filter(_ ne webSocket).foreach(old => Try(old.abort()))
+  def attach(ws: WebSocket): Unit =
+    val prev = socket
+    socket = Some(ws)
+    prev.filter(_ ne ws).foreach(old => Try(old.abort()))
 
   override def send(text: String): Unit =
-    Try(sender.execute(() => socket.foreach(webSocket => Try(webSocket.sendText(text, true).join()))))
+    Try(sender.execute(() => socket.foreach(ws => Try(ws.sendText(text, true).join()))))
 
   override def close(): Unit =
-    socket.foreach(webSocket => Try(webSocket.sendClose(WebSocket.NORMAL_CLOSURE, "bye")))
+    socket.foreach(ws => Try(ws.sendClose(WebSocket.NORMAL_CLOSURE, "bye")))
     sender.shutdown()
 
-/** Hands to a session what the WebSocket receives. A message can come in pieces: they are put together. */
-private[session] class SessionListener(session: RemoteSession) extends WebSocket.Listener:
+private[session] class TextFrameListener(onMessage: String => Unit, onDisconnect: () => Unit) extends WebSocket.Listener:
+  private val buf = new java.lang.StringBuilder()
 
-  private val pieces = new java.lang.StringBuilder()
-
-  override def onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage[?] =
-    pieces.append(data)
+  override def onText(ws: WebSocket, data: CharSequence, last: Boolean): CompletionStage[?] =
+    buf.append(data)
     if last then
-      val text = pieces.toString
-      pieces.setLength(0)
-      session.receive(text)
-    webSocket.request(1)
+      val text = buf.toString
+      buf.setLength(0)
+      onMessage(text)
+    ws.request(1)
     null
 
-  override def onClose(webSocket: WebSocket, statusCode: Int, reason: String): CompletionStage[?] =
-    session.connectionLost()
+  override def onClose(ws: WebSocket, statusCode: Int, reason: String): CompletionStage[?] =
+    onDisconnect()
     null
 
-  override def onError(webSocket: WebSocket, error: Throwable): Unit =
-    session.connectionLost()
+  override def onError(ws: WebSocket, error: Throwable): Unit = onDisconnect()
 
-/** Starts the matches that are played on a server. */
+/** HTTP + WebSocket client implementing [[OnlineSessions]] with automatic reconnection. */
 object RemoteSession extends OnlineSessions:
 
-  /** The server has said no, and told why. */
   private final class ServerRefusal(message: String) extends Exception(message)
-
   private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
 
   override def register(server: String, username: String, password: String): Future[Unit] =
-    post(server, "/register", credentials(username, password), None)
-      .map { response =>
-        if response.statusCode() != 201 then
-          throw new ServerRefusal(s"The server refused the registration: ${response.body()}")
-      }
-      .transform(result => unreachable(server)(result))
+    call(server, "POST", "/register", Some(write(AccountCredentials(username, password))), None) { res =>
+      if res.statusCode() != 201 then throw new ServerRefusal(s"The server refused the registration: ${res.body()}")
+    }
 
-  /** Proves who the user is, and gets the token that the server wants from now on. */
   override def login(server: String, username: String, password: String): Future[OnlineAccount] =
-    post(server, "/login", credentials(username, password), None)
-      .map { response =>
-        response.statusCode() match
-          case 200 => OnlineAccount(server, username, read[LoginReply](response.body()).token)
-          case 401 => throw new ServerRefusal("Wrong username or password")
-          case _ => throw new ServerRefusal(s"The server refused the login: ${response.body()}")
-      }
-      .transform(result => unreachable(server)(result))
+    call(server, "POST", "/login", Some(write(AccountCredentials(username, password))), None) { res =>
+      res.statusCode() match
+        case 200 => OnlineAccount(server, username, read[LoginReply](res.body()).token)
+        case 401 => throw new ServerRefusal("Wrong username or password")
+        case _   => throw new ServerRefusal(s"The server refused the login: ${res.body()}")
+    }
 
   override def create(account: OnlineAccount, matchId: String, others: Seq[String], soldiers: Int, view: View): Future[GameSession] =
-    val players = OnlineSessions.playersOf(account.username, others)
-    startMatch(account, matchId, players, soldiers)
-      .flatMap(_ => connect(account, matchId, view))
-      .transform(result => unreachable(account.server)(result))
+    val query = s"players=${encode(OnlineSessions.playersOf(account.username, others).mkString(","))}&soldiers=$soldiers"
+    authedUnit(account, "POST", s"/matches/$matchId?$query", Some(""), "The server refused to start the match: ")
+      .flatMap(_ => connectMatch(account, matchId, view))
+      .transform(unreachable(account.server))
 
   override def join(account: OnlineAccount, matchId: String, view: View): Future[GameSession] =
-    connect(account, matchId, view)
-      .transform(result => unreachable(account.server)(result))
+    connectMatch(account, matchId, view).transform(unreachable(account.server))
 
   override def friends(account: OnlineAccount): Future[FriendsSnapshot] =
-    get(account.server, "/friends", Some(account.token))
-      .map { response =>
-        response.statusCode() match
-          case 200 => read[FriendsSnapshot](response.body())
-          case 401 => throw new LoginExpired
-          case _ => throw new ServerRefusal(s"Cannot load friends: ${response.body()}")
-      }
-      .transform(result => unreachable(account.server)(result))
+    authedJson[FriendsSnapshot](account, "GET", "/friends", None, "Cannot load friends: ")
 
   override def sendFriendRequest(account: OnlineAccount, to: String): Future[Unit] =
-    friendPost(account, s"/friends/requests/${encode(to)}")
+    authedUnit(account, "POST", s"/friends/requests/${encode(to)}", Some(""))
 
   override def acceptFriendRequest(account: OnlineAccount, from: String): Future[Unit] =
-    friendPost(account, s"/friends/requests/${encode(from)}/accept")
+    authedUnit(account, "POST", s"/friends/requests/${encode(from)}/accept", Some(""))
 
   override def declineFriendRequest(account: OnlineAccount, from: String): Future[Unit] =
-    friendPost(account, s"/friends/requests/${encode(from)}/decline")
+    authedUnit(account, "POST", s"/friends/requests/${encode(from)}/decline", Some(""))
 
   override def chatHistory(account: OnlineAccount, friend: String): Future[Seq[DirectMessage]] =
-    get(account.server, s"/friends/${encode(friend)}/messages", Some(account.token))
-      .map { response =>
-        response.statusCode() match
-          case 200 => read[Seq[DirectMessage]](response.body())
-          case 401 => throw new LoginExpired
-          case _ => throw new ServerRefusal(s"Cannot load messages: ${response.body()}")
-      }
-      .transform(result => unreachable(account.server)(result))
+    authedJson[Seq[DirectMessage]](account, "GET", s"/friends/${encode(friend)}/messages", None, "Cannot load messages: ")
 
   override def sendDirectMessage(account: OnlineAccount, friend: String, text: String): Future[DirectMessage] =
-    post(account.server, s"/friends/${encode(friend)}/messages", write(SendMessagePayload(text)), Some(account.token))
-      .map { response =>
-        response.statusCode() match
-          case 200 => read[DirectMessage](response.body())
-          case 401 => throw new LoginExpired
-          case _ => throw new ServerRefusal(response.body())
-      }
-      .transform(result => unreachable(account.server)(result))
+    authedJson[DirectMessage](account, "POST", s"/friends/${encode(friend)}/messages", Some(write(SendMessagePayload(text))))
 
   override def inviteToMatch(account: OnlineAccount, friend: String, matchId: String): Future[Unit] =
-    post(account.server, s"/friends/${encode(friend)}/invite", write(MatchInvitePayload(matchId)), Some(account.token))
-      .map { response =>
-        response.statusCode() match
-          case 200 => ()
-          case 401 => throw new LoginExpired
-          case _ => throw new ServerRefusal(response.body())
-      }
-      .transform(result => unreachable(account.server)(result))
+    authedUnit(account, "POST", s"/friends/${encode(friend)}/invite", Some(write(MatchInvitePayload(matchId))))
 
   override def subscribeEvents(account: OnlineAccount, onEvent: UserEvent => Unit): AutoCloseable =
     @volatile var socket: Option[WebSocket] = None
     @volatile var closed = false
 
-    def scheduleReconnect(): Unit =
+    def reconnect(): Unit =
       if !closed then
-        val delayed = java.util.concurrent.CompletableFuture.delayedExecutor(2, java.util.concurrent.TimeUnit.SECONDS)
-        delayed.execute(() => connectLoop())
+        CompletableFuture.delayedExecutor(2, TimeUnit.SECONDS).execute(() => open())
 
-    def connectLoop(): Unit =
+    def open(): Unit =
       if !closed then
-        val listener = new WebSocket.Listener:
-          private val pieces = new java.lang.StringBuilder()
-          override def onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage[?] =
-            pieces.append(data)
-            if last then
-              val text = pieces.toString
-              pieces.setLength(0)
-              if !closed then Try(read[UserEvent](text)).foreach(onEvent)
-            webSocket.request(1)
-            null
-          override def onClose(webSocket: WebSocket, statusCode: Int, reason: String): CompletionStage[?] =
-            socket = None
-            scheduleReconnect()
-            null
-          override def onError(webSocket: WebSocket, error: Throwable): Unit =
-            socket = None
-            scheduleReconnect()
-
+        val listener = new TextFrameListener(
+          text => if !closed then Try(read[UserEvent](text)).foreach(onEvent),
+          () => { socket = None; reconnect() }
+        )
         Try(URI.create(s"ws://${account.server}/events?token=${encode(account.token)}")).foreach: uri =>
-          http
-            .newWebSocketBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .buildAsync(uri, listener)
-            .asScala
-            .onComplete:
-              case scala.util.Success(ws) =>
-                if closed then Try(ws.sendClose(WebSocket.NORMAL_CLOSURE, "bye"))
-                else socket = Some(ws)
-              case scala.util.Failure(_) =>
-                scheduleReconnect()
+          http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(5)).buildAsync(uri, listener).asScala.onComplete:
+            case Success(ws) => if closed then Try(ws.sendClose(WebSocket.NORMAL_CLOSURE, "bye")) else socket = Some(ws)
+            case Failure(_)  => reconnect()
 
-    connectLoop()
+    open()
     () =>
       closed = true
       socket.foreach(ws => Try(ws.sendClose(WebSocket.NORMAL_CLOSURE, "bye")))
 
-  private def friendPost(account: OnlineAccount, path: String): Future[Unit] =
-    post(account.server, path, "", Some(account.token))
-      .map { response =>
-        response.statusCode() match
-          case 200 => ()
-          case 401 => throw new LoginExpired
-          case _ => throw new ServerRefusal(response.body())
-      }
-      .transform(result => unreachable(account.server)(result))
-
-  private def credentials(username: String, password: String): String = write(AccountCredentials(username, password))
-
-  private def startMatch(account: OnlineAccount, matchId: String, players: Seq[String], soldiers: Int): Future[Unit] =
-    val query = s"players=${encode(players.mkString(","))}&soldiers=$soldiers"
-    post(account.server, s"/matches/$matchId?$query", "", Some(account.token)).map { response =>
-      response.statusCode() match
-        case 200 => ()
-        case 401 => throw new LoginExpired
-        case _ => throw new ServerRefusal(s"The server refused to start the match: ${response.body()}")
-    }
-
-  private def get(server: String, path: String, token: Option[String]): Future[HttpResponse[String]] =
-    Future
-      .fromTry(Try {
-        val builder = HttpRequest
-          .newBuilder(URI.create(s"http://$server$path"))
-          .timeout(Duration.ofSeconds(10))
-          .GET()
-        token.foreach(value => builder.header("Authorization", s"Bearer $value"))
-        builder.build()
-      })
-      .flatMap(request => http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).asScala)
-
-  private def post(server: String, path: String, body: String, token: Option[String]): Future[HttpResponse[String]] =
-    Future
-      .fromTry(Try {
-        val builder = HttpRequest
-          .newBuilder(URI.create(s"http://$server$path"))
-          .timeout(Duration.ofSeconds(10))
-          .header("Content-Type", "application/json")
-          .POST(HttpRequest.BodyPublishers.ofString(body))
-        token.foreach(value => builder.header("Authorization", s"Bearer $value"))
-        builder.build()
-      })
-      .flatMap(request => http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).asScala)
-
-  private def connect(account: OnlineAccount, matchId: String, view: View): Future[GameSession] =
+  private def connectMatch(account: OnlineAccount, matchId: String, view: View): Future[GameSession] =
     Future
       .fromTry(Try(URI.create(s"ws://${account.server}/matches/$matchId/play?token=${encode(account.token)}")))
       .flatMap: uri =>
@@ -312,28 +180,22 @@ object RemoteSession extends OnlineSessions:
         @volatile var sessionRef: Option[RemoteSession] = None
         @volatile var reconnecting = false
 
+        def listenerFor(s: RemoteSession) = new TextFrameListener(s.receive, () => s.connectionLost())
+
         def scheduleReconnect(): Unit = synchronized {
           if !reconnecting && sessionRef.exists(_.isActive) then
             reconnecting = true
-            val delayed = java.util.concurrent.CompletableFuture.delayedExecutor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
-            delayed.execute: () =>
+            CompletableFuture.delayedExecutor(1500, TimeUnit.MILLISECONDS).execute: () =>
               sessionRef match
-                case Some(activeSession) if activeSession.isActive =>
-                  http
-                    .newWebSocketBuilder()
-                    .connectTimeout(Duration.ofSeconds(5))
-                    .buildAsync(uri, new SessionListener(activeSession))
-                    .asScala
-                    .onComplete:
-                      case scala.util.Success(ws) =>
-                        synchronized { reconnecting = false }
-                        if activeSession.isActive then transport.attach(ws)
-                        else Try(ws.sendClose(WebSocket.NORMAL_CLOSURE, "bye"))
-                      case scala.util.Failure(_) =>
-                        synchronized { reconnecting = false }
-                        if activeSession.isActive then scheduleReconnect()
-                case _ =>
-                  synchronized { reconnecting = false }
+                case Some(active) if active.isActive =>
+                  http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(5)).buildAsync(uri, listenerFor(active)).asScala.onComplete:
+                    case Success(ws) =>
+                      synchronized { reconnecting = false }
+                      if active.isActive then transport.attach(ws) else Try(ws.sendClose(WebSocket.NORMAL_CLOSURE, "bye"))
+                    case Failure(_) =>
+                      synchronized { reconnecting = false }
+                      if active.isActive then scheduleReconnect()
+                case _ => synchronized { reconnecting = false }
         }
 
         val session = new RemoteSession(view, transport, () => scheduleReconnect())
@@ -341,34 +203,52 @@ object RemoteSession extends OnlineSessions:
         http
           .newWebSocketBuilder()
           .connectTimeout(Duration.ofSeconds(5))
-          .buildAsync(uri, new SessionListener(session))
+          .buildAsync(uri, listenerFor(session))
           .asScala
-          .map: webSocket =>
-            transport.attach(webSocket)
-            session
-          .recoverWith:
-            case error if handshakeStatus(error).contains(401) => Future.failed(new LoginExpired)
+          .map { ws => transport.attach(ws); session }
+          .recoverWith { case err if handshakeStatus(err).contains(401) => Future.failed(new LoginExpired) }
 
-  /** The status with which the server refused to open the WebSocket, if that is what happened. */
+  private def authedUnit(account: OnlineAccount, method: String, path: String, body: Option[String], errPrefix: String = ""): Future[Unit] =
+    call(account.server, method, path, body, Some(account.token)) { res =>
+      res.statusCode() match
+        case 200 => ()
+        case 401 => throw new LoginExpired
+        case _   => throw new ServerRefusal(s"$errPrefix${res.body()}")
+    }
+
+  private def authedJson[A: Reader](account: OnlineAccount, method: String, path: String, body: Option[String], errPrefix: String = ""): Future[A] =
+    call(account.server, method, path, body, Some(account.token)) { res =>
+      res.statusCode() match
+        case 200 => read[A](res.body())
+        case 401 => throw new LoginExpired
+        case _   => throw new ServerRefusal(s"$errPrefix${res.body()}")
+    }
+
+  private def call[A](server: String, method: String, path: String, body: Option[String], token: Option[String])(
+      handle: HttpResponse[String] => A
+  ): Future[A] =
+    Future
+      .fromTry(Try {
+        val b = HttpRequest.newBuilder(URI.create(s"http://$server$path")).timeout(Duration.ofSeconds(10))
+        token.foreach(t => b.header("Authorization", s"Bearer $t"))
+        body match
+          case Some(json) => b.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(json))
+          case None       => b.GET()
+        b.build()
+      })
+      .flatMap(req => http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).asScala)
+      .map(handle)
+      .transform(unreachable(server))
+
   private def handshakeStatus(error: Throwable): Option[Int] =
-    Iterator
-      .iterate(error)(_.getCause)
-      .takeWhile(_ != null)
-      .collectFirst { case refused: WebSocketHandshakeException => refused.getResponse.statusCode() }
+    Iterator.iterate(error)(_.getCause).takeWhile(_ != null).collectFirst { case e: WebSocketHandshakeException => e.getResponse.statusCode() }
 
-  /** A failure to reach the server is explained, a refusal of the server already is. */
   private def unreachable[T](server: String)(result: Try[T]): Try[T] = result match
-    case Failure(error: ServerRefusal) => Failure(error)
-    case Failure(error: LoginExpired) => Failure(error)
-    case Failure(error) => Failure(new Exception(s"Cannot reach the server at $server (${describe(error)})", error))
-    case success => success
-
-  private def describe(error: Throwable): String =
-    Iterator
-      .iterate(error)(_.getCause)
-      .takeWhile(_ != null)
-      .map(_.getMessage)
-      .find(message => message != null && message.nonEmpty)
-      .getOrElse(error.getClass.getSimpleName)
+    case Failure(e: ServerRefusal) => Failure(e)
+    case Failure(e: LoginExpired)  => Failure(e)
+    case Failure(e) =>
+      val msg = Iterator.iterate(e)(_.getCause).takeWhile(_ != null).map(_.getMessage).find(m => m != null && m.nonEmpty).getOrElse(e.getClass.getSimpleName)
+      Failure(new Exception(s"Cannot reach the server at $server ($msg)", e))
+    case ok => ok
 
   private def encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8)

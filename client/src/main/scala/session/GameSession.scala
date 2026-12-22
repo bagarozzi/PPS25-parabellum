@@ -2,46 +2,42 @@ package it.unibo.parabellum
 package session
 
 import model.function.Direction
+import protocol.{AccountRules, DirectMessage, FriendsSnapshot, UserEvent}
 import view.View
+import scala.concurrent.Future
 
-/**
- * A match that a player is following on this client, wherever it is actually played
- * (on this machine or on a server).
- * The session tells what happens to the [[View]] it was created with.
- */
+/** Active match session (local or remote) feeding updates to a [[View]]. */
 trait GameSession:
-
-  /**
-   * Submits the shot of the current player.
-   * An invalid expression is not an error of the session: it is reported to the view and the match goes on.
-   *
-   * @param expression the mathematical function followed by the projectile, as typed by the player
-   * @param direction  the direction of travel of the projectile
-   */
   def submit(expression: String, direction: Direction): Unit
-
-  /** Sends a chat message to the other players in the match, if supported by the session. */
   def sendChat(text: String): Unit = ()
-
-  /** Leaves the match: the session stops talking to the view. */
   def close(): Unit
 
-/**
- * Starts the sessions. The user interface asks it for a session and does not need to know
- * where the match is played.
- */
+/** Factory for local single-machine matches and shooting range sessions. */
 trait SessionFactory:
-
-  /**
-   * Starts a match.
-   * @param players  the names of the players, in turn order
-   * @param soldiers the number of soldiers of each team
-   * @param view     the view that follows the match
-   */
   def newMatch(players: Seq[String], soldiers: Int, view: View): GameSession
-
-  /**
-   * Starts a shooting range, where a single soldier can practice without enemies.
-   * @param view the view that follows the session
-   */
   def shootingRange(view: View): GameSession
+
+/** Logged-in online account holding the server address and JWT bearer token. */
+case class OnlineAccount(server: String, username: String, token: String)
+
+class LoginExpired extends Exception("Your login has expired: log in again")
+
+/** Client API for authentication, friends, direct chat, invitations, and online matches. */
+trait OnlineSessions:
+  def register(server: String, username: String, password: String): Future[Unit]
+  def login(server: String, username: String, password: String): Future[OnlineAccount]
+  def create(account: OnlineAccount, matchId: String, others: Seq[String], soldiers: Int, view: View): Future[GameSession]
+  def join(account: OnlineAccount, matchId: String, view: View): Future[GameSession]
+  def friends(account: OnlineAccount): Future[FriendsSnapshot]
+  def sendFriendRequest(account: OnlineAccount, to: String): Future[Unit]
+  def acceptFriendRequest(account: OnlineAccount, from: String): Future[Unit]
+  def declineFriendRequest(account: OnlineAccount, from: String): Future[Unit]
+  def chatHistory(account: OnlineAccount, friend: String): Future[Seq[DirectMessage]]
+  def sendDirectMessage(account: OnlineAccount, friend: String, text: String): Future[DirectMessage]
+  def inviteToMatch(account: OnlineAccount, friend: String, matchId: String): Future[Unit]
+  def subscribeEvents(account: OnlineAccount, onEvent: UserEvent => Unit): AutoCloseable
+
+object OnlineSessions:
+  /** Match players with the creator first, normalized and deduplicated. */
+  def playersOf(creator: String, others: Seq[String]): Seq[String] =
+    (creator +: others.map(AccountRules.normalize).filter(_.nonEmpty)).distinct

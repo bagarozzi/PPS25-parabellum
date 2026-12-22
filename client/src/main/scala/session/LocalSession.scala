@@ -7,15 +7,7 @@ import util.MapBorder.given
 import view.View
 import scalafx.animation.AnimationTimer
 
-/**
- * A match played on this machine: the game loop of the client makes the match advance and tells the view what happens.
- * The rules live in the [[MatchEngine]]: this class only connects it to the clock and to the view.
- * It has to be used from the JavaFX thread, the one of the game loop and of the user interface.
- *
- * @param initial        the engine of the match
- * @param endsWithWinner whether the session ends when a winner is found (the shooting range never ends by itself)
- * @param view           the view that follows the match
- */
+/** Local single-machine session driving [[MatchEngine]] on the JavaFX animation loop. */
 class LocalSession private (initial: MatchEngine, endsWithWinner: Boolean, view: View) extends GameSession:
 
   private var engine: MatchEngine = initial
@@ -24,7 +16,7 @@ class LocalSession private (initial: MatchEngine, endsWithWinner: Boolean, view:
 
   override def submit(expression: String, direction: Direction): Unit =
     engine.submit(expression, direction) match
-      case Right(updated) => engine = updated
+      case Right(updated)              => engine = updated
       case Left(ParsingError(message)) => view.showError(message)
 
   override def close(): Unit = timer.stop()
@@ -43,9 +35,7 @@ class LocalSession private (initial: MatchEngine, endsWithWinner: Boolean, view:
       case _ =>
         view.render(engine.snapshot)
 
-/** Starts matches that are played on this machine. */
 object LocalSession extends SessionFactory:
-
   override def newMatch(players: Seq[String], soldiers: Int, view: View): GameSession =
     started(new LocalSession(MatchEngine(GameState.init(players, soldiers)), endsWithWinner = true, view))
 

@@ -10,9 +10,17 @@ target/
 .idea/sbt.xml
 .idea/workspace.xml
 .idea/libraries/
+.idea/shelf/
 *.iws
 *.iml
 *.ipr
+
+### Local H2 database ###
+data/
+server/data/
+*.mv.db
+*.trace.db
+*.lock.db
 out/
 !**/src/main/**/out/
 !**/src/test/**/out/

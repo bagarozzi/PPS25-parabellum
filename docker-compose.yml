@@ -1,19 +1,23 @@
-x-server-common: &server-common
+x-server-env: &server-env
+  CLUSTER_BIND_HOST: "0.0.0.0"
+  CLUSTER_SEEDS: "pekko://ParabellumCluster@node1:2551,pekko://ParabellumCluster@node2:2552"
+  HTTP_HOST: "0.0.0.0"
+  HTTP_PORT: "8080"
+  CREATE_SCHEMA: "false"
+  SBR_STABLE_AFTER: "${SBR_STABLE_AFTER:-7s}"
+  DB_PROFILE: "slick.jdbc.PostgresProfile$"
+  DB_DRIVER: "org.postgresql.Driver"
+  DB_URL: "jdbc:postgresql://postgres:5432/parabellum"
+  DB_USER: "${POSTGRES_USER:-parabellum}"
+  DB_PASSWORD: "${POSTGRES_PASSWORD:-parabellum}"
+  TOKEN_SECRET: "${TOKEN_SECRET:-parabellum-cluster-shared-jwt-secret-change-in-prod}"
+
+x-server-node: &server-node
   image: distributed-parabellum-server:latest
   pull_policy: never
-  environment: &server-env
-    CLUSTER_BIND_HOST: "0.0.0.0"
-    CLUSTER_SEEDS: "pekko://ParabellumCluster@node1:2551,pekko://ParabellumCluster@node2:2552"
-    HTTP_HOST: "0.0.0.0"
-    HTTP_PORT: "8080"
-    SMOKE_TEST: "false"
-    SBR_STABLE_AFTER: "${SBR_STABLE_AFTER:-7s}"
-    DB_PROFILE: "slick.jdbc.PostgresProfile$"
-    DB_DRIVER: "org.postgresql.Driver"
-    DB_URL: "jdbc:postgresql://postgres:5432/parabellum"
-    DB_USER: "${POSTGRES_USER:-parabellum}"
-    DB_PASSWORD: "${POSTGRES_PASSWORD:-parabellum}"
-    TOKEN_SECRET: "${TOKEN_SECRET:-parabellum-cluster-shared-jwt-secret-change-in-prod}"
+  depends_on:
+    postgres: { condition: service_healthy }
+    node1: { condition: service_healthy }
 
 services:
   postgres:
@@ -23,12 +27,9 @@ services:
       POSTGRES_DB: parabellum
       POSTGRES_USER: "${POSTGRES_USER:-parabellum}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-parabellum}"
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-    networks:
-      - parabellum-net
+    ports: ["5432:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    networks: [parabellum-net]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-parabellum} -d parabellum"]
       interval: 3s
@@ -36,106 +37,53 @@ services:
       retries: 10
 
   node1:
-    <<: *server-common
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: distributed-parabellum-server:latest
+    build: { context: ., dockerfile: Dockerfile }
     pull_policy: build
     container_name: parabellum-node1
     hostname: node1
-    environment:
-      <<: *server-env
-      CLUSTER_HOST: "node1"
-      CLUSTER_PORT: "2551"
-      CREATE_SCHEMA: "true"
+    environment: { <<: *server-env, CLUSTER_HOST: node1, CLUSTER_PORT: "2551", CREATE_SCHEMA: "true" }
     depends_on:
-      postgres:
-        condition: service_healthy
+      postgres: { condition: service_healthy }
     networks:
-      parabellum-net:
-        aliases:
-          - node1
-          - parabellum-node
+      parabellum-net: { aliases: [node1, parabellum-node] }
 
   node2:
-    <<: *server-common
+    <<: *server-node
     container_name: parabellum-node2
     hostname: node2
-    environment:
-      <<: *server-env
-      CLUSTER_HOST: "node2"
-      CLUSTER_PORT: "2552"
-      CREATE_SCHEMA: "false"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      node1:
-        condition: service_healthy
+    environment: { <<: *server-env, CLUSTER_HOST: node2, CLUSTER_PORT: "2552" }
     networks:
-      parabellum-net:
-        aliases:
-          - node2
-          - parabellum-node
+      parabellum-net: { aliases: [node2, parabellum-node] }
 
   node3:
-    <<: *server-common
+    <<: *server-node
     container_name: parabellum-node3
     hostname: node3
-    environment:
-      <<: *server-env
-      CLUSTER_HOST: "node3"
-      CLUSTER_PORT: "2553"
-      CREATE_SCHEMA: "false"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      node1:
-        condition: service_healthy
+    environment: { <<: *server-env, CLUSTER_HOST: node3, CLUSTER_PORT: "2553" }
     networks:
-      parabellum-net:
-        aliases:
-          - node3
-          - parabellum-node
+      parabellum-net: { aliases: [node3, parabellum-node] }
 
-  # Optional 4th node activated via `docker compose --profile scaleout up -d node4` for scale-out demos
+  # Optional 4th node for scale-out demos: `docker compose --profile scaleout up -d node4`
   node4:
-    <<: *server-common
+    <<: *server-node
     container_name: parabellum-node4
     hostname: node4
-    profiles:
-      - scaleout
-    environment:
-      <<: *server-env
-      CLUSTER_HOST: "node4"
-      CLUSTER_PORT: "2554"
-      CREATE_SCHEMA: "false"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      node1:
-        condition: service_healthy
+    profiles: [scaleout]
+    environment: { <<: *server-env, CLUSTER_HOST: node4, CLUSTER_PORT: "2554" }
     networks:
-      parabellum-net:
-        aliases:
-          - node4
-          - parabellum-node
+      parabellum-net: { aliases: [node4, parabellum-node] }
 
   load-balancer:
     image: nginx:1.27-alpine
     container_name: parabellum-lb
-    ports:
-      - "${GATEWAY_PORT:-8080}:8080"
-    volumes:
-      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports: ["${GATEWAY_PORT:-8080}:8080"]
+    volumes: ["./docker/nginx.conf:/etc/nginx/nginx.conf:ro"]
     depends_on:
-      node1:
-        condition: service_healthy
-      node2:
-        condition: service_healthy
-      node3:
-        condition: service_healthy
-    networks:
-      - parabellum-net
+      node1: { condition: service_healthy }
+      node2: { condition: service_healthy }
+      node3: { condition: service_healthy }
+    networks: [parabellum-net]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health >/dev/null 2>&1 || exit 1"]
       interval: 5s

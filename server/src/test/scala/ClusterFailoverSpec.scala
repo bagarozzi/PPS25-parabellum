@@ -63,7 +63,7 @@ class ClusterFailoverSpec extends AnyFlatSpec with BeforeAndAfterAll with Eventu
       val cfg = ConfigFactory
         .parseString(s"pekko.remote.artery.canonical.port = $port")
         .withFallback(sharedJdbcConfig)
-      port -> ActorSystem(ClusterNode(smokeTestAfter = None, httpPort = None), SystemName, cfg)
+      port -> ActorSystem(ClusterNode(httpPort = None), SystemName, cfg)
     }.toMap
 
     eventually {

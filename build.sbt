@@ -4,8 +4,6 @@ ThisBuild / assemblyMergeStrategy := {
     case path if path.contains("module-info.class") => MergeStrategy.discard
     case path if path.contains("META-INF/substrate/config") => MergeStrategy.discard
     case path if path.endsWith(".class") => MergeStrategy.first
-    case path if path.contains("META-INF/substrate/config") => MergeStrategy.discard
-    case path if path.endsWith(".class") => MergeStrategy.first
     case path if path.endsWith(".bss") => MergeStrategy.first
     case path if path.endsWith(".dylib") => MergeStrategy.first
     case path if path.endsWith(".so") => MergeStrategy.first
@@ -55,15 +53,15 @@ lazy val client = project.in(file("client"))
             "org.scalafx" %% "scalafx" % "20.0.0-R31"
         ) ++ javaFXModules.flatMap(m =>
                 Seq(
-                    "org.openjfx" % s"javafx-$m" % javaFxVersion classifier "win",
-                    "org.openjfx" % s"javafx-$m" % javaFxVersion classifier "mac",
-                    "org.openjfx" % s"javafx-$m" % javaFxVersion classifier "mac-aarch64",
-                    "org.openjfx" % s"javafx-$m" % javaFxVersion classifier "linux"
+                    "org.openjfx" % s"javafx-$m" % javaFxVersion `classifier` "win",
+                    "org.openjfx" % s"javafx-$m" % javaFxVersion `classifier` "mac",
+                    "org.openjfx" % s"javafx-$m" % javaFxVersion `classifier` "mac-aarch64",
+                    "org.openjfx" % s"javafx-$m" % javaFxVersion `classifier` "linux"
                 )
             )
     )
 
-// Headless server (work in progress): it hosts the matches in a Pekko cluster, using only `core`
+// Headless server: Pekko Cluster backend using only `core`
 lazy val server = project.in(file("server"))
     .dependsOn(core)
     .settings(commonSettings)

@@ -137,3 +137,8 @@ class RemoteSessionSpec extends AnyFlatSpec:
     session2.connectionLost()
     assert(reconnectAttempts == 1)
   }
+
+  "OnlineSessions.playersOf" should "put the creator first, normalize, deduplicate, and skip blanks" in {
+    assert(OnlineSessions.playersOf("anna", Seq("luca", "marco")) == Seq("anna", "luca", "marco"))
+    assert(OnlineSessions.playersOf("anna", Seq("luca", "Anna", " LUCA ", "", " ")) == Seq("anna", "luca"))
+  }
